@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>GhostWork Dashboard</title>
+    <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<main class="shell">
+    <section class="topbar">
+        <div>
+            <p class="eyebrow">GhostWork</p>
+            <h1>Operations Dashboard</h1>
+        </div>
+        <div class="toolbar">
+            <label class="field">
+                <span>Stuck threshold</span>
+                <input id="thresholdInput" type="number" min="1" value="60">
+            </label>
+            <label class="field">
+                <span>Filter</span>
+                <input id="filterInput" type="search" placeholder="operation or task">
+            </label>
+            <select id="stateFilter" aria-label="State filter">
+                <option value="">All states</option>
+                <option value="RUNNING">Running</option>
+                <option value="COMPLETED">Completed</option>
+                <option value="FAILED">Failed</option>
+                <option value="REJECTED">Rejected</option>
+                <option value="CANCELLED">Cancelled</option>
+                <option value="TIMED_OUT">Timed out</option>
+            </select>
+            <button id="refreshButton" type="button" title="Refresh now">Refresh</button>
+        </div>
+    </section>
+
+    <section class="metrics" aria-label="Dashboard metrics">
+        <article class="metric accent-blue">
+            <span>Operations</span>
+            <strong id="operationsTotal">0</strong>
+            <small id="operationsRunning">0 running</small>
+        </article>
+        <article class="metric accent-green">
+            <span>Tasks</span>
+            <strong id="tasksTotal">0</strong>
+            <small id="tasksRunning">0 running</small>
+        </article>
+        <article class="metric accent-amber">
+            <span>Stuck</span>
+            <strong id="stuckTotal">0</strong>
+            <small>above threshold</small>
+        </article>
+        <article class="metric accent-red">
+            <span>Ghost</span>
+            <strong id="ghostTotal">0</strong>
+            <small>running after finish</small>
+        </article>
+    </section>
+
+    <section class="status-strip">
+        <div class="live-dot"></div>
+        <span id="lastUpdated">Waiting for data</span>
+        <span id="errorBox" class="error"></span>
+    </section>
+
+    <section class="workspace">
+        <section class="panel operations-panel">
+            <div class="panel-header">
+                <h2>Operations</h2>
+                <select id="sortSelect" aria-label="Sort operations">
+                    <option value="startedAt">Newest</option>
+                    <option value="duration">Longest</option>
+                    <option value="name">Name</option>
+                    <option value="state">State</option>
+                    <option value="tasks">Tasks</option>
+                </select>
+            </div>
+            <div id="operationList" class="operation-list"></div>
+        </section>
+
+        <aside class="panel details-panel">
+            <div class="panel-header">
+                <h2>Details</h2>
+                <span id="selectedState" class="state-chip muted">No selection</span>
+            </div>
+            <div id="details" class="details-empty">
+                Select an operation to inspect its task timeline.
+            </div>
+        </aside>
+    </section>
+</main>
+
+<script src="./app.js"></script>
+</body>
+</html>
+
