@@ -9,7 +9,7 @@
     <version>0.1.0</version>
     <name>GhostWork Dashboard Spring</name>
     <description>A Spring Boot dashboard for visualizing GhostWork operations, tasks, ghost tasks, and stuck tasks.</description>
-    <url>https://github.com/nikitoo0os/ghostwork</url>
+    <url>https://github.com/nikitoo0os/ghostwork-dashboard-spring</url>
 
     <licenses>
         <license>
@@ -29,9 +29,9 @@
     </developers>
 
     <scm>
-        <connection>scm:git:https://github.com/nikitoo0os/ghostwork.git</connection>
-        <developerConnection>scm:git:ssh://git@github.com/nikitoo0os/ghostwork.git</developerConnection>
-        <url>https://github.com/nikitoo0os/ghostwork</url>
+        <connection>scm:git:https://github.com/nikitoo0os/ghostwork-dashboard-spring.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com/nikitoo0os/ghostwork-dashboard-spring.git</developerConnection>
+        <url>https://github.com/nikitoo0os/ghostwork-dashboard-spring</url>
         <tag>HEAD</tag>
     </scm>
 
@@ -156,4 +156,3 @@
         </profile>
     </profiles>
 </project>
-
