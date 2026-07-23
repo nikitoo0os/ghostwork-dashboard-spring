@@ -13,7 +13,7 @@ It exposes:
 <dependency>
     <groupId>io.github.nikitoo0os</groupId>
     <artifactId>ghostwork-dashboard-spring</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
 </dependency>
 ```
 
@@ -41,7 +41,20 @@ ghostwork:
     default-stuck-threshold-seconds: 60
 ```
 
+## Security
+
+The dashboard is disabled by default and does not secure `/ghostwork/**` automatically.
+
+Applications should explicitly protect or expose the dashboard path through Spring Security according to their environment. For production systems, prefer restricting it to internal networks or authenticated administrator users.
+
+To disable the dashboard:
+
+```yaml
+ghostwork:
+  dashboard:
+    enabled: false
+```
+
 ## License
 
 Apache License, Version 2.0.
-

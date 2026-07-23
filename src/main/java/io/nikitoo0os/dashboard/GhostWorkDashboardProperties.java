@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "ghostwork.dashboard")
 public class GhostWorkDashboardProperties {
 
-    private boolean enabled = true;
+    private boolean enabled = false;
     private long defaultStuckThresholdSeconds = 60;
 
     public boolean isEnabled() {
@@ -29,4 +29,3 @@ public class GhostWorkDashboardProperties {
         this.defaultStuckThresholdSeconds = defaultStuckThresholdSeconds;
     }
 }
-

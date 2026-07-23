@@ -35,7 +35,8 @@ public class GhostWorkDashboardController {
 
     @GetMapping("/report")
     public DashboardReport report(
-            @RequestParam(required = false) Long stuckThresholdSeconds
+            @RequestParam(name = "stuckThresholdSeconds", required = false)
+            Long stuckThresholdSeconds
     ) {
         long thresholdSeconds = stuckThresholdSeconds == null
                 ? properties.getDefaultStuckThresholdSeconds()
