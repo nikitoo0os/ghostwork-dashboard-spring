@@ -1,0 +1,191 @@
+{
+  "generatedAt": "2026-07-24T07:20:42Z",
+  "stuckThresholdSeconds": 60,
+  "refreshIntervalMillis": 2000,
+  "thresholds": {
+    "slowTaskMillis": 10000,
+    "criticalTaskMillis": 60000
+  },
+  "totals": {
+    "operations": 2048,
+    "runningOperations": 7,
+    "completedOperations": 2027,
+    "failedOperations": 14,
+    "tasks": 15384,
+    "runningTasks": 19,
+    "completedTasks": 15339,
+    "failedTasks": 22,
+    "rejectedTasks": 1,
+    "cancelledTasks": 3,
+    "ghostTasks": 2,
+    "stuckTasks": 6
+  },
+  "page": {
+    "number": 0,
+    "size": 25,
+    "totalElements": 2048,
+    "totalPages": 82
+  },
+  "operations": [
+    {
+      "id": "11111111-1111-1111-1111-111111111111",
+      "name": "Ozon Goods Import",
+      "state": "RUNNING",
+      "startedAt": "2026-07-24T07:14:18Z",
+      "finishedAt": null,
+      "durationMillis": 384000,
+      "taskCount": 6,
+      "runningTaskCount": 1,
+      "completedTaskCount": 5,
+      "failedTaskCount": 0,
+      "rejectedTaskCount": 0,
+      "cancelledTaskCount": 0,
+      "tasks": [
+        {
+          "id": "a1111111-1111-1111-1111-111111111111",
+          "name": "Load Ozon product list [organizationId=8421]",
+          "operationId": "11111111-1111-1111-1111-111111111111",
+          "state": "COMPLETED",
+          "createdAt": "2026-07-24T07:14:18Z",
+          "startedAt": "2026-07-24T07:14:18Z",
+          "finishedAt": "2026-07-24T07:14:18.620Z",
+          "durationMillis": 620,
+          "queueMillis": 3,
+          "ghost": false,
+          "stuck": false,
+          "timing": "NORMAL"
+        },
+        {
+          "id": "a2222222-2222-2222-2222-222222222222",
+          "name": "Load Ozon product attributes [organizationId=8421, products=1864]",
+          "operationId": "11111111-1111-1111-1111-111111111111",
+          "state": "COMPLETED",
+          "createdAt": "2026-07-24T07:14:18.625Z",
+          "startedAt": "2026-07-24T07:14:18.626Z",
+          "finishedAt": "2026-07-24T07:14:33.226Z",
+          "durationMillis": 14600,
+          "queueMillis": 1,
+          "ghost": false,
+          "stuck": false,
+          "timing": "SLOW"
+        },
+        {
+          "id": "a3333333-3333-3333-3333-333333333333",
+          "name": "Load Ozon warehouses [organizationId=8421]",
+          "operationId": "11111111-1111-1111-1111-111111111111",
+          "state": "COMPLETED",
+          "createdAt": "2026-07-24T07:14:33.230Z",
+          "startedAt": "2026-07-24T07:14:33.231Z",
+          "finishedAt": "2026-07-24T07:14:34.031Z",
+          "durationMillis": 800,
+          "queueMillis": 1,
+          "ghost": false,
+          "stuck": false,
+          "timing": "NORMAL"
+        },
+        {
+          "id": "a4444444-4444-4444-4444-444444444444",
+          "name": "Publish Ozon warehouses [organizationId=8421, warehouses=14]",
+          "operationId": "11111111-1111-1111-1111-111111111111",
+          "state": "COMPLETED",
+          "createdAt": "2026-07-24T07:14:34.035Z",
+          "startedAt": "2026-07-24T07:14:34.036Z",
+          "finishedAt": "2026-07-24T07:14:34.156Z",
+          "durationMillis": 120,
+          "queueMillis": 1,
+          "ghost": false,
+          "stuck": false,
+          "timing": "NORMAL"
+        },
+        {
+          "id": "a5555555-5555-5555-5555-555555555555",
+          "name": "Load Ozon prices [organizationId=8421, products=1864]",
+          "operationId": "11111111-1111-1111-1111-111111111111",
+          "state": "COMPLETED",
+          "createdAt": "2026-07-24T07:14:34.160Z",
+          "startedAt": "2026-07-24T07:14:34.161Z",
+          "finishedAt": "2026-07-24T07:15:42.561Z",
+          "durationMillis": 68400,
+          "queueMillis": 1,
+          "ghost": false,
+          "stuck": false,
+          "timing": "CRITICAL"
+        },
+        {
+          "id": "a6666666-6666-6666-6666-666666666666",
+          "name": "Load Ozon stocks [organizationId=8421, products=1864]",
+          "operationId": "11111111-1111-1111-1111-111111111111",
+          "state": "RUNNING",
+          "createdAt": "2026-07-24T07:15:42.565Z",
+          "startedAt": "2026-07-24T07:15:42.566Z",
+          "finishedAt": null,
+          "durationMillis": 299434,
+          "queueMillis": 1,
+          "ghost": false,
+          "stuck": true,
+          "timing": "CRITICAL"
+        }
+      ]
+    },
+    {
+      "id": "22222222-2222-2222-2222-222222222222",
+      "name": "WB Finance Report Sync",
+      "state": "COMPLETED",
+      "startedAt": "2026-07-24T07:11:02Z",
+      "finishedAt": "2026-07-24T07:13:47Z",
+      "durationMillis": 165000,
+      "taskCount": 2,
+      "runningTaskCount": 0,
+      "completedTaskCount": 2,
+      "failedTaskCount": 0,
+      "rejectedTaskCount": 0,
+      "cancelledTaskCount": 0,
+      "tasks": [
+        {
+          "id": "b1111111-1111-1111-1111-111111111111",
+          "name": "Import WB detailed finance report [organizationId=8421]",
+          "operationId": "22222222-2222-2222-2222-222222222222",
+          "state": "COMPLETED",
+          "createdAt": "2026-07-24T07:11:02Z",
+          "startedAt": "2026-07-24T07:11:02.002Z",
+          "finishedAt": "2026-07-24T07:12:44Z",
+          "durationMillis": 101998,
+          "queueMillis": 2,
+          "ghost": false,
+          "stuck": false,
+          "timing": "CRITICAL"
+        },
+        {
+          "id": "b2222222-2222-2222-2222-222222222222",
+          "name": "Recalculate WB unit economics [organizationId=8421, 2026-07-01..2026-07-23]",
+          "operationId": "22222222-2222-2222-2222-222222222222",
+          "state": "COMPLETED",
+          "createdAt": "2026-07-24T07:12:44.010Z",
+          "startedAt": "2026-07-24T07:12:44.012Z",
+          "finishedAt": "2026-07-24T07:13:47Z",
+          "durationMillis": 62988,
+          "queueMillis": 2,
+          "ghost": false,
+          "stuck": false,
+          "timing": "CRITICAL"
+        }
+      ]
+    },
+    {
+      "id": "33333333-3333-3333-3333-333333333333",
+      "name": "Marketplace Price Sync",
+      "state": "COMPLETED",
+      "startedAt": "2026-07-24T07:09:12Z",
+      "finishedAt": "2026-07-24T07:09:16Z",
+      "durationMillis": 4000,
+      "taskCount": 4,
+      "runningTaskCount": 0,
+      "completedTaskCount": 4,
+      "failedTaskCount": 0,
+      "rejectedTaskCount": 0,
+      "cancelledTaskCount": 0,
+      "tasks": []
+    }
+  ],
+  "tasks": []
+}

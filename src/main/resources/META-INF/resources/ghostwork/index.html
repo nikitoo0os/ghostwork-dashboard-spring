@@ -3,95 +3,160 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>GhostWork Dashboard</title>
+    <title>GhostWork Execution Tree</title>
     <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
 <main class="shell">
-    <section class="topbar">
-        <div>
-            <p class="eyebrow">GhostWork</p>
-            <h1>Operations Dashboard</h1>
+    <header class="topbar">
+        <div class="brand">
+            <span class="brand-mark" aria-hidden="true">GW</span>
+            <div>
+                <p>GhostWork diagnostics</p>
+                <h1>Live execution tree</h1>
+            </div>
         </div>
-        <div class="toolbar">
-            <label class="field">
-                <span>Stuck threshold</span>
-                <input id="thresholdInput" type="number" min="1" value="60">
+        <div class="live-control">
+            <label class="switch">
+                <input id="liveToggle" type="checkbox" checked>
+                <span aria-hidden="true"></span>
+                Live
             </label>
-            <label class="field">
-                <span>Filter</span>
-                <input id="filterInput" type="search" placeholder="operation or task">
-            </label>
-            <select id="stateFilter" aria-label="State filter">
+            <button id="refreshButton" type="button" title="Refresh report now">
+                Refresh
+            </button>
+        </div>
+    </header>
+
+    <section class="metrics" aria-label="Runtime metrics">
+        <div class="metric">
+            <span>Operations</span>
+            <strong id="operationsTotal">0</strong>
+            <small id="operationsRunning">0 running</small>
+        </div>
+        <div class="metric">
+            <span>Tasks</span>
+            <strong id="tasksTotal">0</strong>
+            <small id="tasksRunning">0 running</small>
+        </div>
+        <div class="metric metric-stuck">
+            <span>Stuck tasks</span>
+            <strong id="stuckTotal">0</strong>
+            <small id="stuckCaption">running above 60s</small>
+        </div>
+        <div class="metric metric-ghost">
+            <span>Ghost tasks</span>
+            <strong id="ghostTotal">0</strong>
+            <small>running after operation finished</small>
+        </div>
+    </section>
+
+    <section class="controls" aria-label="Report filters">
+        <label class="field search-field">
+            <span>Search</span>
+            <input id="filterInput" type="search" placeholder="Operation or task name">
+        </label>
+        <label class="field">
+            <span>Operation state</span>
+            <select id="stateFilter">
                 <option value="">All states</option>
                 <option value="RUNNING">Running</option>
                 <option value="COMPLETED">Completed</option>
                 <option value="FAILED">Failed</option>
-                <option value="REJECTED">Rejected</option>
-                <option value="CANCELLED">Cancelled</option>
                 <option value="TIMED_OUT">Timed out</option>
             </select>
-            <button id="refreshButton" type="button" title="Refresh now">Refresh</button>
-        </div>
+        </label>
+        <label class="field">
+            <span>Sort by</span>
+            <select id="sortSelect">
+                <option value="startedAt">Started</option>
+                <option value="duration">Duration</option>
+                <option value="tasks">Task count</option>
+                <option value="name">Name</option>
+                <option value="state">State</option>
+            </select>
+        </label>
+        <label class="field">
+            <span>Direction</span>
+            <select id="directionSelect">
+                <option value="desc">Descending</option>
+                <option value="asc">Ascending</option>
+            </select>
+        </label>
+        <label class="field threshold-field">
+            <span>Stuck after, seconds</span>
+            <input id="thresholdInput" type="number" min="1" value="60">
+        </label>
     </section>
 
-    <section class="metrics" aria-label="Dashboard metrics">
-        <article class="metric accent-blue">
-            <span>Operations</span>
-            <strong id="operationsTotal">0</strong>
-            <small id="operationsRunning">0 running</small>
-        </article>
-        <article class="metric accent-green">
-            <span>Tasks</span>
-            <strong id="tasksTotal">0</strong>
-            <small id="tasksRunning">0 running</small>
-        </article>
-        <article class="metric accent-amber">
-            <span>Stuck</span>
-            <strong id="stuckTotal">0</strong>
-            <small>above threshold</small>
-        </article>
-        <article class="metric accent-red">
-            <span>Ghost</span>
-            <strong id="ghostTotal">0</strong>
-            <small>running after finish</small>
-        </article>
-    </section>
-
-    <section class="status-strip">
-        <div class="live-dot"></div>
+    <section class="status-strip" aria-live="polite">
+        <span class="live-dot" aria-hidden="true"></span>
         <span id="lastUpdated">Waiting for data</span>
+        <span id="resultCount"></span>
         <span id="errorBox" class="error"></span>
     </section>
 
     <section class="workspace">
-        <section class="panel operations-panel">
-            <div class="panel-header">
-                <h2>Operations</h2>
-                <select id="sortSelect" aria-label="Sort operations">
-                    <option value="startedAt">Newest</option>
-                    <option value="duration">Longest</option>
-                    <option value="name">Name</option>
-                    <option value="state">State</option>
-                    <option value="tasks">Tasks</option>
-                </select>
+        <section class="operations-panel">
+            <div class="section-heading">
+                <div>
+                    <p>Execution log</p>
+                    <h2>Operations</h2>
+                </div>
+                <label class="page-size">
+                    <span>Rows</span>
+                    <select id="pageSizeSelect">
+                        <option value="10">10</option>
+                        <option value="25" selected>25</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                    </select>
+                </label>
             </div>
             <div id="operationList" class="operation-list"></div>
+            <nav class="pagination" aria-label="Operations pagination">
+                <button id="previousPage" type="button" title="Previous page">Previous</button>
+                <span id="pageLabel">Page 0 of 0</span>
+                <button id="nextPage" type="button" title="Next page">Next</button>
+            </nav>
         </section>
 
-        <aside class="panel details-panel">
-            <div class="panel-header">
-                <h2>Details</h2>
-                <span id="selectedState" class="state-chip muted">No selection</span>
+        <section class="tree-panel">
+            <div class="section-heading tree-heading">
+                <div>
+                    <p>Selected execution</p>
+                    <h2 id="treeTitle">Execution tree</h2>
+                </div>
+                <span id="selectedState" class="state-chip state-muted">No selection</span>
             </div>
-            <div id="details" class="details-empty">
-                Select an operation to inspect its task timeline.
+
+            <div class="legend" aria-label="Task duration legend">
+                <span><i class="legend-normal"></i> Normal</span>
+                <span><i class="legend-slow"></i> Slow</span>
+                <span><i class="legend-critical"></i> Critical</span>
+                <span><i class="legend-running"></i> Running</span>
             </div>
-        </aside>
+
+            <div id="executionTree" class="tree-empty">
+                Select an operation to inspect its tasks.
+            </div>
+        </section>
     </section>
 </main>
+
+<aside id="taskTooltip" class="task-tooltip" role="tooltip" hidden>
+    <strong id="tooltipTitle"></strong>
+    <dl>
+        <div><dt>State</dt><dd id="tooltipState"></dd></div>
+        <div><dt>Duration</dt><dd id="tooltipDuration"></dd></div>
+        <div><dt>Queued</dt><dd id="tooltipQueue"></dd></div>
+        <div><dt>Started</dt><dd id="tooltipStarted"></dd></div>
+        <div><dt>Finished</dt><dd id="tooltipFinished"></dd></div>
+        <div><dt>Task ID</dt><dd id="tooltipId"></dd></div>
+    </dl>
+    <p id="tooltipDiagnostic"></p>
+</aside>
 
 <script src="./app.js"></script>
 </body>
 </html>
-

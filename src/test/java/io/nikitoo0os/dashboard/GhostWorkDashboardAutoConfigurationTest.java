@@ -73,12 +73,24 @@ class GhostWorkDashboardAutoConfigurationTest {
                 .withUserConfiguration(GhostWorkTestConfiguration.class)
                 .withPropertyValues(
                         "ghostwork.dashboard.enabled=true",
-                        "ghostwork.dashboard.default-stuck-threshold-seconds=15"
+                        "ghostwork.dashboard.default-stuck-threshold-seconds=15",
+                        "ghostwork.dashboard.default-page-size=50",
+                        "ghostwork.dashboard.max-page-size=75",
+                        "ghostwork.dashboard.refresh-interval-millis=1500",
+                        "ghostwork.dashboard.slow-task-threshold-seconds=5",
+                        "ghostwork.dashboard.critical-task-threshold-seconds=30"
                 )
-                .run(context -> assertThat(context)
-                        .getBean(GhostWorkDashboardProperties.class)
-                        .extracting(GhostWorkDashboardProperties::getDefaultStuckThresholdSeconds)
-                        .isEqualTo(15L));
+                .run(context -> {
+                    GhostWorkDashboardProperties properties =
+                            context.getBean(GhostWorkDashboardProperties.class);
+
+                    assertThat(properties.getDefaultStuckThresholdSeconds()).isEqualTo(15);
+                    assertThat(properties.getDefaultPageSize()).isEqualTo(50);
+                    assertThat(properties.getMaxPageSize()).isEqualTo(75);
+                    assertThat(properties.getRefreshIntervalMillis()).isEqualTo(1500);
+                    assertThat(properties.getSlowTaskThresholdSeconds()).isEqualTo(5);
+                    assertThat(properties.getCriticalTaskThresholdSeconds()).isEqualTo(30);
+                });
     }
 
     @Test
@@ -128,7 +140,7 @@ class GhostWorkDashboardAutoConfigurationTest {
 
                     mockMvc.perform(get("/ghostwork/index.html"))
                             .andExpect(status().isOk())
-                            .andExpect(content().string(org.hamcrest.Matchers.containsString("GhostWork Dashboard")));
+                            .andExpect(content().string(org.hamcrest.Matchers.containsString("Live execution tree")));
                 });
     }
 

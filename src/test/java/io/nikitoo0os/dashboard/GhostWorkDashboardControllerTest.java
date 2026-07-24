@@ -1,0 +1,180 @@
+package io.nikitoo0os.dashboard;
+
+import io.nikitoo0os.GhostWork;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class GhostWorkDashboardControllerTest {
+
+    private final ExecutorService executor = Executors.newCachedThreadPool();
+    private final GhostWork ghostWork = GhostWork.create(executor);
+    private final GhostWorkDashboardProperties properties =
+            new GhostWorkDashboardProperties();
+    private final GhostWorkDashboardController controller =
+            new GhostWorkDashboardController(ghostWork, properties);
+
+    @AfterEach
+    void shutdownExecutor() {
+        executor.shutdownNow();
+    }
+
+    @Test
+    void shouldPageOperationsAndNestTheirTasks() throws Exception {
+        createCompletedOperation("Older sync", "Fetch older orders");
+        createCompletedOperation("Middle sync", "Fetch middle orders");
+        createCompletedOperation("Newest sync", "Fetch newest orders");
+
+        GhostWorkDashboardController.DashboardReport report = report(
+                0,
+                2,
+                "",
+                "",
+                "startedAt",
+                "desc"
+        );
+
+        assertThat(report.page().number()).isZero();
+        assertThat(report.page().size()).isEqualTo(2);
+        assertThat(report.page().totalElements()).isEqualTo(3);
+        assertThat(report.page().totalPages()).isEqualTo(2);
+        assertThat(report.operations()).hasSize(2);
+        assertThat(report.tasks()).hasSize(2);
+        assertThat(report.operations())
+                .allSatisfy(operation -> {
+                    assertThat(operation.taskCount()).isEqualTo(1);
+                    assertThat(operation.tasks()).hasSize(1);
+                    assertThat(operation.tasks().getFirst().operationId())
+                            .isEqualTo(operation.id());
+                });
+    }
+
+    @Test
+    void shouldFindOperationByNestedTaskName() throws Exception {
+        createCompletedOperation("Marketplace sync", "Fetch WB prices");
+        createCompletedOperation("Marketplace sync", "Fetch Ozon prices");
+
+        GhostWorkDashboardController.DashboardReport report = report(
+                0,
+                25,
+                "ozon",
+                "",
+                "startedAt",
+                "desc"
+        );
+
+        assertThat(report.page().totalElements()).isEqualTo(1);
+        assertThat(report.operations()).singleElement()
+                .satisfies(operation -> assertThat(operation.tasks())
+                        .singleElement()
+                        .extracting(GhostWorkDashboardController.TaskRow::name)
+                        .isEqualTo("Fetch Ozon prices"));
+    }
+
+    @Test
+    void shouldReturnEmptyPageForPageNumberBeyondAvailableData()
+            throws Exception {
+        createCompletedOperation("Marketplace sync", "Fetch prices");
+
+        GhostWorkDashboardController.DashboardReport report = report(
+                Integer.MAX_VALUE,
+                100,
+                "",
+                "",
+                "startedAt",
+                "desc"
+        );
+
+        assertThat(report.page().totalElements()).isEqualTo(1);
+        assertThat(report.operations()).isEmpty();
+        assertThat(report.tasks()).isEmpty();
+    }
+
+    @Test
+    void shouldMarkTaskAsGhostWhenOperationFinishesWithoutWaitingForIt()
+            throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Future<?>[] detached = new Future<?>[1];
+
+        ghostWork.run("Detached sync", () ->
+                detached[0] = ghostWork.executor().submit(
+                        "Long marketplace request",
+                        () -> {
+                            started.countDown();
+                            await(release);
+                        }
+                )
+        );
+
+        assertThat(started.await(1, TimeUnit.SECONDS)).isTrue();
+
+        GhostWorkDashboardController.DashboardReport report = report(
+                0,
+                25,
+                "",
+                "",
+                "startedAt",
+                "desc"
+        );
+
+        assertThat(report.totals().ghostTasks()).isEqualTo(1);
+        assertThat(report.operations()).singleElement()
+                .satisfies(operation -> assertThat(operation.tasks())
+                        .singleElement()
+                        .satisfies(task -> {
+                            assertThat(task.ghost()).isTrue();
+                            assertThat(task.state()).isEqualTo("RUNNING");
+                        }));
+
+        release.countDown();
+        detached[0].get(1, TimeUnit.SECONDS);
+    }
+
+    private void createCompletedOperation(
+            String operationName,
+            String taskName
+    ) throws Exception {
+        ghostWork.call(operationName, () -> {
+            ghostWork.executor()
+                    .submit(taskName, () -> {
+                    })
+                    .get(1, TimeUnit.SECONDS);
+            return null;
+        });
+    }
+
+    private GhostWorkDashboardController.DashboardReport report(
+            int page,
+            int size,
+            String query,
+            String state,
+            String sort,
+            String direction
+    ) {
+        return controller.report(
+                60L,
+                page,
+                size,
+                query,
+                state,
+                sort,
+                direction
+        );
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}

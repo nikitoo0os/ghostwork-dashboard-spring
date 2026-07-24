@@ -13,14 +13,31 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/ghostwork/api")
 public class GhostWorkDashboardController {
+
+    private static final Set<String> OPERATION_STATES = Set.of(
+            "RUNNING",
+            "COMPLETED",
+            "FAILED",
+            "TIMED_OUT"
+    );
+    private static final Set<String> SORT_FIELDS = Set.of(
+            "startedAt",
+            "duration",
+            "name",
+            "state",
+            "tasks"
+    );
 
     private final GhostWork ghostWork;
     private final GhostWorkDashboardProperties properties;
@@ -36,75 +53,229 @@ public class GhostWorkDashboardController {
     @GetMapping("/report")
     public DashboardReport report(
             @RequestParam(name = "stuckThresholdSeconds", required = false)
-            Long stuckThresholdSeconds
+            Long stuckThresholdSeconds,
+            @RequestParam(name = "page", defaultValue = "0")
+            int page,
+            @RequestParam(name = "size", required = false)
+            Integer size,
+            @RequestParam(name = "query", defaultValue = "")
+            String query,
+            @RequestParam(name = "state", defaultValue = "")
+            String state,
+            @RequestParam(name = "sort", defaultValue = "startedAt")
+            String sort,
+            @RequestParam(name = "direction", defaultValue = "desc")
+            String direction
     ) {
-        long thresholdSeconds = stuckThresholdSeconds == null
-                ? properties.getDefaultStuckThresholdSeconds()
-                : stuckThresholdSeconds;
+        Query request = validateQuery(
+                stuckThresholdSeconds,
+                page,
+                size,
+                query,
+                state,
+                sort,
+                direction
+        );
+        Instant generatedAt = Instant.now();
+        GhostWorkReport report = ghostWork.report(
+                Duration.ofSeconds(request.stuckThresholdSeconds())
+        );
 
-        if (thresholdSeconds <= 0) {
-            throw new IllegalArgumentException(
-                    "Stuck threshold must be positive"
-            );
-        }
-
-        GhostWorkReport report =
-                ghostWork.report(Duration.ofSeconds(thresholdSeconds));
-
-        Map<UUID, List<TaskView>> tasksByOperation = report.tasks()
+        Set<UUID> ghostTaskIds = taskIds(report.ghostTasks());
+        Set<UUID> stuckTaskIds = taskIds(report.stuckTasks());
+        Map<UUID, List<TaskRow>> tasksByOperation = report.tasks()
                 .stream()
-                .collect(Collectors.groupingBy(TaskView::operationId));
+                .map(task -> TaskRow.from(
+                        task,
+                        generatedAt,
+                        ghostTaskIds.contains(task.id()),
+                        stuckTaskIds.contains(task.id()),
+                        properties
+                ))
+                .collect(Collectors.groupingBy(
+                        task -> UUID.fromString(task.operationId())
+                ));
 
-        List<OperationRow> operations = report.operations()
+        List<OperationRow> allOperations = report.operations()
                 .stream()
                 .map(operation -> OperationRow.from(
                         operation,
-                        tasksByOperation.getOrDefault(operation.id(), List.of())
-                ))
-                .sorted(Comparator.comparing(
-                        OperationRow::startedAt,
-                        Comparator.nullsLast(Comparator.reverseOrder())
+                        tasksByOperation.getOrDefault(operation.id(), List.of()),
+                        generatedAt
                 ))
                 .toList();
 
-        List<TaskRow> tasks = report.tasks()
-                .stream()
-                .map(TaskRow::from)
-                .sorted(Comparator.comparing(
-                        TaskRow::createdAt,
-                        Comparator.nullsLast(Comparator.reverseOrder())
-                ))
+        List<OperationRow> matchingOperations = allOperations.stream()
+                .filter(operation -> matches(operation, request))
+                .sorted(operationComparator(request))
                 .toList();
 
-        List<TaskRow> ghostTasks = report.ghostTasks()
-                .stream()
-                .map(TaskRow::from)
+        int fromIndex = (int) Math.min(
+                (long) request.page() * request.size(),
+                matchingOperations.size()
+        );
+        int toIndex = Math.min(
+                fromIndex + request.size(),
+                matchingOperations.size()
+        );
+        List<OperationRow> pageOperations =
+                matchingOperations.subList(fromIndex, toIndex);
+        List<TaskRow> pageTasks = pageOperations.stream()
+                .flatMap(operation -> operation.tasks().stream())
                 .toList();
-
-        List<TaskRow> stuckTasks = report.stuckTasks()
-                .stream()
-                .map(TaskRow::from)
-                .toList();
+        int totalPages = matchingOperations.isEmpty()
+                ? 0
+                : (matchingOperations.size() + request.size() - 1) / request.size();
 
         return new DashboardReport(
-                Instant.now(),
-                thresholdSeconds,
-                DashboardTotals.from(operations, tasks, ghostTasks, stuckTasks),
-                operations,
-                tasks,
-                ghostTasks,
-                stuckTasks
+                generatedAt,
+                request.stuckThresholdSeconds(),
+                properties.getRefreshIntervalMillis(),
+                DashboardThresholds.from(properties),
+                DashboardTotals.from(
+                        allOperations,
+                        report.tasks().size(),
+                        report.ghostTasks().size(),
+                        report.stuckTasks().size()
+                ),
+                new PageInfo(
+                        request.page(),
+                        request.size(),
+                        matchingOperations.size(),
+                        totalPages
+                ),
+                pageOperations,
+                pageTasks
         );
+    }
+
+    private Query validateQuery(
+            Long threshold,
+            int page,
+            Integer size,
+            String query,
+            String state,
+            String sort,
+            String direction
+    ) {
+        long thresholdSeconds = threshold == null
+                ? properties.getDefaultStuckThresholdSeconds()
+                : threshold;
+        int pageSize = size == null
+                ? properties.getDefaultPageSize()
+                : size;
+        String normalizedState = state == null
+                ? ""
+                : state.trim().toUpperCase(Locale.ROOT);
+        String normalizedSort = sort == null || sort.isBlank()
+                ? "startedAt"
+                : sort.trim();
+        String normalizedDirection = direction == null
+                ? "desc"
+                : direction.trim().toLowerCase(Locale.ROOT);
+
+        if (thresholdSeconds <= 0) {
+            throw new IllegalArgumentException("Stuck threshold must be positive");
+        }
+        if (page < 0) {
+            throw new IllegalArgumentException("Page must not be negative");
+        }
+        if (pageSize <= 0 || pageSize > properties.getMaxPageSize()) {
+            throw new IllegalArgumentException(
+                    "Page size must be between 1 and " + properties.getMaxPageSize()
+            );
+        }
+        if (!normalizedState.isEmpty() && !OPERATION_STATES.contains(normalizedState)) {
+            throw new IllegalArgumentException("Unsupported operation state: " + normalizedState);
+        }
+        if (!SORT_FIELDS.contains(normalizedSort)) {
+            throw new IllegalArgumentException("Unsupported sort field: " + normalizedSort);
+        }
+        if (!normalizedDirection.equals("asc") && !normalizedDirection.equals("desc")) {
+            throw new IllegalArgumentException("Direction must be asc or desc");
+        }
+
+        return new Query(
+                thresholdSeconds,
+                page,
+                pageSize,
+                query == null ? "" : query.trim().toLowerCase(Locale.ROOT),
+                normalizedState,
+                normalizedSort,
+                normalizedDirection
+        );
+    }
+
+    private static boolean matches(OperationRow operation, Query query) {
+        if (!query.state().isEmpty() && !operation.state().equals(query.state())) {
+            return false;
+        }
+        if (query.query().isEmpty()) {
+            return true;
+        }
+        if (operation.name().toLowerCase(Locale.ROOT).contains(query.query())) {
+            return true;
+        }
+        return operation.tasks().stream()
+                .anyMatch(task -> task.name()
+                        .toLowerCase(Locale.ROOT)
+                        .contains(query.query()));
+    }
+
+    private static Comparator<OperationRow> operationComparator(Query query) {
+        Comparator<OperationRow> comparator = switch (query.sort()) {
+            case "duration" -> Comparator.comparingLong(OperationRow::durationMillis);
+            case "name" -> Comparator.comparing(
+                    OperationRow::name,
+                    String.CASE_INSENSITIVE_ORDER
+            );
+            case "state" -> Comparator.comparing(OperationRow::state);
+            case "tasks" -> Comparator.comparingInt(OperationRow::taskCount);
+            default -> Comparator.comparing(
+                    OperationRow::startedAt,
+                    Comparator.nullsFirst(Comparator.naturalOrder())
+            );
+        };
+        return query.direction().equals("asc")
+                ? comparator
+                : comparator.reversed();
+    }
+
+    private static Set<UUID> taskIds(List<TaskView> tasks) {
+        return tasks.stream()
+                .map(TaskView::id)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     public record DashboardReport(
             Instant generatedAt,
             long stuckThresholdSeconds,
+            long refreshIntervalMillis,
+            DashboardThresholds thresholds,
             DashboardTotals totals,
+            PageInfo page,
             List<OperationRow> operations,
-            List<TaskRow> tasks,
-            List<TaskRow> ghostTasks,
-            List<TaskRow> stuckTasks
+            List<TaskRow> tasks
+    ) {
+    }
+
+    public record DashboardThresholds(
+            long slowTaskMillis,
+            long criticalTaskMillis
+    ) {
+        static DashboardThresholds from(GhostWorkDashboardProperties properties) {
+            return new DashboardThresholds(
+                    Duration.ofSeconds(properties.getSlowTaskThresholdSeconds()).toMillis(),
+                    Duration.ofSeconds(properties.getCriticalTaskThresholdSeconds()).toMillis()
+            );
+        }
+    }
+
+    public record PageInfo(
+            int number,
+            int size,
+            long totalElements,
+            int totalPages
     ) {
     }
 
@@ -124,24 +295,37 @@ public class GhostWorkDashboardController {
     ) {
         static DashboardTotals from(
                 List<OperationRow> operations,
-                List<TaskRow> tasks,
-                List<TaskRow> ghostTasks,
-                List<TaskRow> stuckTasks
+                int taskCount,
+                int ghostTaskCount,
+                int stuckTaskCount
         ) {
+            List<TaskRow> tasks = operations.stream()
+                    .flatMap(operation -> operation.tasks().stream())
+                    .toList();
             return new DashboardTotals(
                     operations.size(),
-                    countOperations(operations, "RUNNING"),
-                    countOperations(operations, "COMPLETED"),
-                    countOperations(operations, "FAILED"),
-                    tasks.size(),
-                    countTasks(tasks, "RUNNING"),
-                    countTasks(tasks, "COMPLETED"),
-                    countTasks(tasks, "FAILED"),
-                    countTasks(tasks, "REJECTED"),
-                    countTasks(tasks, "CANCELLED"),
-                    ghostTasks.size(),
-                    stuckTasks.size()
+                    count(operations, OperationRow::state, "RUNNING"),
+                    count(operations, OperationRow::state, "COMPLETED"),
+                    count(operations, OperationRow::state, "FAILED"),
+                    taskCount,
+                    count(tasks, TaskRow::state, "RUNNING"),
+                    count(tasks, TaskRow::state, "COMPLETED"),
+                    count(tasks, TaskRow::state, "FAILED"),
+                    count(tasks, TaskRow::state, "REJECTED"),
+                    count(tasks, TaskRow::state, "CANCELLED"),
+                    ghostTaskCount,
+                    stuckTaskCount
             );
+        }
+
+        private static <T> int count(
+                List<T> values,
+                Function<T, String> state,
+                String expected
+        ) {
+            return (int) values.stream()
+                    .filter(value -> state.apply(value).equals(expected))
+                    .count();
         }
     }
 
@@ -157,12 +341,20 @@ public class GhostWorkDashboardController {
             int completedTaskCount,
             int failedTaskCount,
             int rejectedTaskCount,
-            int cancelledTaskCount
+            int cancelledTaskCount,
+            List<TaskRow> tasks
     ) {
         static OperationRow from(
                 OperationView operation,
-                List<TaskView> tasks
+                List<TaskRow> tasks,
+                Instant generatedAt
         ) {
+            List<TaskRow> sortedTasks = tasks.stream()
+                    .sorted(Comparator.comparing(
+                            TaskRow::createdAt,
+                            Comparator.nullsLast(Comparator.naturalOrder())
+                    ))
+                    .toList();
             return new OperationRow(
                     operation.id().toString(),
                     operation.name(),
@@ -171,14 +363,16 @@ public class GhostWorkDashboardController {
                     operation.finishedAt(),
                     GhostWorkDashboardController.durationMillis(
                             operation.startedAt(),
-                            operation.finishedAt()
+                            operation.finishedAt(),
+                            generatedAt
                     ),
                     tasks.size(),
-                    countRawTasks(tasks, "RUNNING"),
-                    countRawTasks(tasks, "COMPLETED"),
-                    countRawTasks(tasks, "FAILED"),
-                    countRawTasks(tasks, "REJECTED"),
-                    countRawTasks(tasks, "CANCELLED")
+                    countTaskState(tasks, "RUNNING"),
+                    countTaskState(tasks, "COMPLETED"),
+                    countTaskState(tasks, "FAILED"),
+                    countTaskState(tasks, "REJECTED"),
+                    countTaskState(tasks, "CANCELLED"),
+                    sortedTasks
             );
         }
     }
@@ -191,9 +385,30 @@ public class GhostWorkDashboardController {
             Instant createdAt,
             Instant startedAt,
             Instant finishedAt,
-            Long durationMillis
+            Long durationMillis,
+            Long queueMillis,
+            boolean ghost,
+            boolean stuck,
+            String timing
     ) {
-        static TaskRow from(TaskView task) {
+        static TaskRow from(
+                TaskView task,
+                Instant generatedAt,
+                boolean ghost,
+                boolean stuck,
+                GhostWorkDashboardProperties properties
+        ) {
+            Long durationMillis = task.startedAt() == null
+                    ? null
+                    : GhostWorkDashboardController.durationMillis(
+                            task.startedAt(),
+                            task.finishedAt(),
+                            generatedAt
+                    );
+            Long queueMillis = task.startedAt() == null
+                    ? Duration.between(task.createdAt(), generatedAt).toMillis()
+                    : Duration.between(task.createdAt(), task.startedAt()).toMillis();
+
             return new TaskRow(
                     task.id().toString(),
                     task.name(),
@@ -202,42 +417,61 @@ public class GhostWorkDashboardController {
                     task.createdAt(),
                     task.startedAt(),
                     task.finishedAt(),
-                    task.startedAt() == null
-                            ? null
-                            : GhostWorkDashboardController.durationMillis(
-                                    task.startedAt(),
-                                    task.finishedAt()
-                            )
+                    durationMillis,
+                    queueMillis,
+                    ghost,
+                    stuck,
+                    timing(durationMillis, properties)
             );
+        }
+
+        private static String timing(
+                Long durationMillis,
+                GhostWorkDashboardProperties properties
+        ) {
+            if (durationMillis == null) {
+                return "QUEUED";
+            }
+            if (durationMillis >= Duration.ofSeconds(
+                    properties.getCriticalTaskThresholdSeconds()
+            ).toMillis()) {
+                return "CRITICAL";
+            }
+            if (durationMillis >= Duration.ofSeconds(
+                    properties.getSlowTaskThresholdSeconds()
+            ).toMillis()) {
+                return "SLOW";
+            }
+            return "NORMAL";
         }
     }
 
-    private static int countOperations(
-            List<OperationRow> operations,
-            String state
+    private record Query(
+            long stuckThresholdSeconds,
+            int page,
+            int size,
+            String query,
+            String state,
+            String sort,
+            String direction
     ) {
-        return (int) operations.stream()
-                .filter(operation -> operation.state().equals(state))
-                .count();
     }
 
-    private static int countTasks(List<TaskRow> tasks, String state) {
+    private static int countTaskState(List<TaskRow> tasks, String state) {
         return (int) tasks.stream()
                 .filter(task -> task.state().equals(state))
                 .count();
     }
 
-    private static int countRawTasks(List<TaskView> tasks, String state) {
-        return (int) tasks.stream()
-                .filter(task -> task.state().name().equals(state))
-                .count();
-    }
-
-    private static long durationMillis(Instant startedAt, Instant finishedAt) {
+    private static long durationMillis(
+            Instant startedAt,
+            Instant finishedAt,
+            Instant generatedAt
+    ) {
         if (startedAt == null) {
             return 0;
         }
-        Instant end = finishedAt == null ? Instant.now() : finishedAt;
-        return Duration.between(startedAt, end).toMillis();
+        Instant end = finishedAt == null ? generatedAt : finishedAt;
+        return Math.max(0, Duration.between(startedAt, end).toMillis());
     }
 }

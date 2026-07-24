@@ -6,7 +6,7 @@
 
     <groupId>io.github.nikitoo0os</groupId>
     <artifactId>ghostwork-dashboard-spring</artifactId>
-    <version>0.2.0</version>
+    <version>0.3.0</version>
     <name>GhostWork Dashboard Spring</name>
     <description>A Spring Boot dashboard for visualizing GhostWork operations, tasks, ghost tasks, and stuck tasks.</description>
     <url>https://github.com/nikitoo0os/ghostwork-dashboard-spring</url>
@@ -152,8 +152,8 @@
                         <extensions>true</extensions>
                         <configuration>
                             <publishingServerId>central</publishingServerId>
-                            <autoPublish>false</autoPublish>
-                            <waitUntil>uploaded</waitUntil>
+                            <autoPublish>true</autoPublish>
+                            <waitUntil>published</waitUntil>
                         </configuration>
                     </plugin>
                 </plugins>

@@ -1,9 +1,16 @@
 const state = {
     report: null,
     selectedOperationId: null,
-    filter: "",
-    stateFilter: "",
-    sort: "startedAt"
+    query: "",
+    operationState: "",
+    sort: "startedAt",
+    direction: "desc",
+    page: 0,
+    size: 25,
+    live: true,
+    timer: null,
+    request: null,
+    tooltipTaskId: null
 };
 
 const elements = {
@@ -11,205 +18,527 @@ const elements = {
     filterInput: document.querySelector("#filterInput"),
     stateFilter: document.querySelector("#stateFilter"),
     sortSelect: document.querySelector("#sortSelect"),
+    directionSelect: document.querySelector("#directionSelect"),
+    pageSizeSelect: document.querySelector("#pageSizeSelect"),
+    liveToggle: document.querySelector("#liveToggle"),
     refreshButton: document.querySelector("#refreshButton"),
+    previousPage: document.querySelector("#previousPage"),
+    nextPage: document.querySelector("#nextPage"),
+    pageLabel: document.querySelector("#pageLabel"),
     operationsTotal: document.querySelector("#operationsTotal"),
     operationsRunning: document.querySelector("#operationsRunning"),
     tasksTotal: document.querySelector("#tasksTotal"),
     tasksRunning: document.querySelector("#tasksRunning"),
     stuckTotal: document.querySelector("#stuckTotal"),
+    stuckCaption: document.querySelector("#stuckCaption"),
     ghostTotal: document.querySelector("#ghostTotal"),
     lastUpdated: document.querySelector("#lastUpdated"),
+    resultCount: document.querySelector("#resultCount"),
     errorBox: document.querySelector("#errorBox"),
     operationList: document.querySelector("#operationList"),
-    details: document.querySelector("#details"),
-    selectedState: document.querySelector("#selectedState")
+    executionTree: document.querySelector("#executionTree"),
+    treeTitle: document.querySelector("#treeTitle"),
+    selectedState: document.querySelector("#selectedState"),
+    tooltip: document.querySelector("#taskTooltip"),
+    tooltipTitle: document.querySelector("#tooltipTitle"),
+    tooltipState: document.querySelector("#tooltipState"),
+    tooltipDuration: document.querySelector("#tooltipDuration"),
+    tooltipQueue: document.querySelector("#tooltipQueue"),
+    tooltipStarted: document.querySelector("#tooltipStarted"),
+    tooltipFinished: document.querySelector("#tooltipFinished"),
+    tooltipId: document.querySelector("#tooltipId"),
+    tooltipDiagnostic: document.querySelector("#tooltipDiagnostic")
 };
 
-elements.refreshButton.addEventListener("click", () => refresh());
-elements.thresholdInput.addEventListener("change", () => refresh());
-elements.filterInput.addEventListener("input", (event) => {
-    state.filter = event.target.value.trim().toLowerCase();
-    render();
-});
+elements.refreshButton.addEventListener("click", refresh);
+elements.thresholdInput.addEventListener("change", resetAndRefresh);
 elements.stateFilter.addEventListener("change", (event) => {
-    state.stateFilter = event.target.value;
-    render();
+    state.operationState = event.target.value;
+    resetAndRefresh();
 });
 elements.sortSelect.addEventListener("change", (event) => {
     state.sort = event.target.value;
-    render();
+    resetAndRefresh();
+});
+elements.directionSelect.addEventListener("change", (event) => {
+    state.direction = event.target.value;
+    resetAndRefresh();
+});
+elements.pageSizeSelect.addEventListener("change", (event) => {
+    state.size = Number(event.target.value);
+    resetAndRefresh();
+});
+elements.liveToggle.addEventListener("change", (event) => {
+    state.live = event.target.checked;
+    scheduleRefresh();
+});
+elements.previousPage.addEventListener("click", () => {
+    if (state.page > 0) {
+        state.page -= 1;
+        refresh();
+    }
+});
+elements.nextPage.addEventListener("click", () => {
+    if (state.report && state.page + 1 < state.report.page.totalPages) {
+        state.page += 1;
+        refresh();
+    }
 });
 
+let searchTimer;
+elements.filterInput.addEventListener("input", (event) => {
+    window.clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(() => {
+        state.query = event.target.value.trim();
+        resetAndRefresh();
+    }, 250);
+});
+
+function resetAndRefresh() {
+    state.page = 0;
+    state.selectedOperationId = null;
+    refresh();
+}
+
 async function refresh() {
-    const threshold = Number(elements.thresholdInput.value || 60);
+    if (state.request) {
+        state.request.abort();
+    }
+    state.request = new AbortController();
+
+    const params = new URLSearchParams({
+        stuckThresholdSeconds: String(Number(elements.thresholdInput.value || 60)),
+        page: String(state.page),
+        size: String(state.size),
+        query: state.query,
+        state: state.operationState,
+        sort: state.sort,
+        direction: state.direction
+    });
+
+    elements.refreshButton.classList.add("refreshing");
     try {
-        elements.errorBox.textContent = "";
-        const response = await fetch(`./api/report?stuckThresholdSeconds=${threshold}`, {
-            headers: { "Accept": "application/json" }
+        const response = await fetch(`./api/report?${params}`, {
+            headers: { "Accept": "application/json" },
+            cache: "no-store",
+            signal: state.request.signal
         });
         if (!response.ok) {
             throw new Error(`HTTP ${response.status}`);
         }
+
         state.report = await response.json();
-        elements.lastUpdated.textContent = `Updated ${new Date(state.report.generatedAt).toLocaleTimeString()}`;
+        state.page = state.report.page.number;
+        ensureSelection();
+        elements.errorBox.textContent = "";
+        elements.lastUpdated.textContent =
+            `Updated ${new Date(state.report.generatedAt).toLocaleTimeString()}`;
         render();
+        scheduleRefresh();
     } catch (error) {
-        elements.errorBox.textContent = `Unable to load report: ${error.message}`;
+        if (error.name !== "AbortError") {
+            elements.errorBox.textContent = `Unable to load report: ${error.message}`;
+        }
+    } finally {
+        elements.refreshButton.classList.remove("refreshing");
     }
 }
 
-function render() {
-    if (!state.report) {
+function scheduleRefresh() {
+    window.clearTimeout(state.timer);
+    if (!state.live) {
         return;
     }
+    const interval = state.report?.refreshIntervalMillis || 2000;
+    state.timer = window.setTimeout(refresh, interval);
+}
 
+function render() {
     renderMetrics();
     renderOperations();
-    renderDetails();
+    renderPagination();
+    renderTree();
 }
 
 function renderMetrics() {
     const totals = state.report.totals;
-    elements.operationsTotal.textContent = totals.operations;
-    elements.operationsRunning.textContent = `${totals.runningOperations} running`;
-    elements.tasksTotal.textContent = totals.tasks;
-    elements.tasksRunning.textContent = `${totals.runningTasks} running`;
-    elements.stuckTotal.textContent = totals.stuckTasks;
-    elements.ghostTotal.textContent = totals.ghostTasks;
+    elements.operationsTotal.textContent = formatCount(totals.operations);
+    elements.operationsRunning.textContent = `${formatCount(totals.runningOperations)} running`;
+    elements.tasksTotal.textContent = formatCount(totals.tasks);
+    elements.tasksRunning.textContent = `${formatCount(totals.runningTasks)} running`;
+    elements.stuckTotal.textContent = formatCount(totals.stuckTasks);
+    elements.stuckCaption.textContent =
+        `running above ${state.report.stuckThresholdSeconds}s`;
+    elements.ghostTotal.textContent = formatCount(totals.ghostTasks);
+    elements.resultCount.textContent =
+        `${formatCount(state.report.page.totalElements)} matching operations`;
 }
 
 function renderOperations() {
-    const operations = filteredOperations();
-    elements.operationList.innerHTML = "";
+    elements.operationList.replaceChildren();
 
-    if (operations.length === 0) {
-        elements.operationList.innerHTML = `<div class="empty-state">No operations match the current filters.</div>`;
+    if (state.report.operations.length === 0) {
+        elements.operationList.innerHTML =
+            `<div class="empty-state">No operations match the current filters.</div>`;
         return;
     }
 
-    for (const operation of operations) {
-        const card = document.createElement("article");
-        card.className = `operation-card ${operation.id === state.selectedOperationId ? "selected" : ""}`;
-        card.addEventListener("click", () => {
+    const fragment = document.createDocumentFragment();
+    for (const operation of state.report.operations) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className =
+            `operation-row ${operation.id === state.selectedOperationId ? "selected" : ""}`;
+        button.addEventListener("click", () => {
             state.selectedOperationId = operation.id;
-            render();
+            renderOperations();
+            renderTree();
         });
 
-        card.innerHTML = `
-            <div>
-                <div class="operation-title">
-                    <span class="state-chip state-${operation.state}">${operation.state}</span>
-                    <span class="operation-name" title="${escapeHtml(operation.name)}">${escapeHtml(operation.name)}</span>
-                </div>
-                <div class="operation-meta">
-                    <span>${operation.taskCount} tasks</span>
-                    <span>${operation.runningTaskCount} running</span>
-                    <span>${operation.failedTaskCount} failed</span>
-                    <span>${formatInstant(operation.startedAt)}</span>
-                </div>
-            </div>
-            <div class="duration">${formatDuration(operation.durationMillis)}</div>
+        const title = document.createElement("span");
+        title.className = "operation-main";
+        title.innerHTML = `
+            <span class="operation-title">
+                <span class="state-dot state-${operation.state}" aria-hidden="true"></span>
+                <strong>${escapeHtml(operation.name)}</strong>
+            </span>
+            <span class="operation-meta">
+                ${formatInstant(operation.startedAt)} · ${operation.taskCount} tasks
+            </span>
         `;
-        elements.operationList.appendChild(card);
+
+        const summary = document.createElement("span");
+        summary.className = "operation-summary";
+        summary.innerHTML = `
+            <strong>${formatDuration(operation.durationMillis)}</strong>
+            <span>${operation.runningTaskCount > 0
+                ? `${operation.runningTaskCount} active`
+                : operation.failedTaskCount > 0
+                    ? `${operation.failedTaskCount} failed`
+                    : operation.state.toLowerCase()}</span>
+        `;
+
+        button.append(title, summary);
+        fragment.appendChild(button);
     }
+    elements.operationList.appendChild(fragment);
 }
 
-function renderDetails() {
+function renderPagination() {
+    const page = state.report.page;
+    elements.pageLabel.textContent = page.totalPages === 0
+        ? "Page 0 of 0"
+        : `Page ${page.number + 1} of ${page.totalPages}`;
+    elements.previousPage.disabled = page.number === 0;
+    elements.nextPage.disabled =
+        page.totalPages === 0 || page.number + 1 >= page.totalPages;
+}
+
+function renderTree() {
     const operation = selectedOperation();
+
     if (!operation) {
+        hideTooltip();
+        elements.treeTitle.textContent = "Execution tree";
         elements.selectedState.textContent = "No selection";
-        elements.selectedState.className = "state-chip muted";
-        elements.details.className = "details-empty";
-        elements.details.textContent = "Select an operation to inspect its task timeline.";
+        elements.selectedState.className = "state-chip state-muted";
+        elements.executionTree.className = "tree-empty";
+        delete elements.executionTree.dataset.operationId;
+        elements.executionTree.textContent =
+            "Select an operation to inspect its tasks.";
         return;
     }
 
+    elements.treeTitle.textContent = operation.name;
     elements.selectedState.textContent = operation.state;
     elements.selectedState.className = `state-chip state-${operation.state}`;
-    elements.details.className = "details-body";
 
-    const tasks = state.report.tasks
-        .filter((task) => task.operationId === operation.id)
-        .sort((left, right) => (right.durationMillis || 0) - (left.durationMillis || 0));
-    const maxDuration = Math.max(1, ...tasks.map((task) => task.durationMillis || 0));
+    const operationChanged =
+        elements.executionTree.dataset.operationId !== operation.id;
 
-    elements.details.innerHTML = `
-        <h2>${escapeHtml(operation.name)}</h2>
-        <div class="operation-meta">
-            <span>ID ${operation.id.slice(0, 8)}</span>
-            <span>Started ${formatInstant(operation.startedAt)}</span>
-            <span class="duration">${formatDuration(operation.durationMillis)}</span>
+    if (operationChanged) {
+        hideTooltip();
+        elements.executionTree.className = "execution-tree";
+        elements.executionTree.dataset.operationId = operation.id;
+        elements.executionTree.replaceChildren(createOperationNode());
+    }
+
+    updateOperationNode(operation);
+    reconcileTaskBranches(operation);
+}
+
+function createOperationNode() {
+    const root = document.createElement("article");
+    root.className = "operation-node";
+    root.innerHTML = `
+        <div class="node-head">
+            <span class="node-kicker">Operation</span>
+            <span class="state-chip operation-node-state"></span>
         </div>
-        <div class="timeline">
-            ${tasks.length === 0 ? `<div class="empty-state">No tasks registered for this operation.</div>` : ""}
-            ${tasks.map((task) => renderTask(task, maxDuration)).join("")}
+        <strong class="operation-node-name"></strong>
+        <div class="node-stats">
+            <span class="operation-node-duration"></span>
+            <span class="operation-node-task-count"></span>
+            <span class="operation-node-started"></span>
         </div>
     `;
+    return root;
 }
 
-function renderTask(task, maxDuration) {
-    const width = Math.max(8, Math.round(((task.durationMillis || 0) / maxDuration) * 100));
-    const running = task.state === "RUNNING" ? "running" : "";
-    return `
-        <article class="task-row">
-            <div class="task-head">
-                <strong>${escapeHtml(task.name)}</strong>
-                <span class="state-chip state-${task.state}">${task.state}</span>
-            </div>
-            <div class="task-meta">
-                <span>${formatInstant(task.startedAt || task.createdAt)}</span>
-                <span>${formatDuration(task.durationMillis || 0)}</span>
-            </div>
-            <div class="bar">
-                <div class="bar-fill ${running}" style="--width:${width}%"></div>
-            </div>
-        </article>
+function updateOperationNode(operation) {
+    const root = elements.executionTree.querySelector(".operation-node");
+    const stateChip = root.querySelector(".operation-node-state");
+
+    stateChip.textContent = operation.state;
+    stateChip.className =
+        `state-chip operation-node-state state-${operation.state}`;
+    root.querySelector(".operation-node-name").textContent = operation.name;
+    root.querySelector(".operation-node-duration").textContent =
+        formatDuration(operation.durationMillis);
+    root.querySelector(".operation-node-task-count").textContent =
+        `${operation.taskCount} tasks`;
+    root.querySelector(".operation-node-started").textContent =
+        formatInstant(operation.startedAt);
+}
+
+function reconcileTaskBranches(operation) {
+    let branches = elements.executionTree.querySelector(".tree-branches");
+    const empty = elements.executionTree.querySelector(".tree-no-tasks");
+
+    if (operation.tasks.length === 0) {
+        branches?.remove();
+        if (!empty) {
+            elements.executionTree.appendChild(createEmptyTaskState());
+        }
+        return;
+    }
+
+    empty?.remove();
+    if (!branches) {
+        branches = document.createElement("div");
+        branches.className = "tree-branches";
+        elements.executionTree.appendChild(branches);
+    }
+
+    const maxDuration = Math.max(
+        1,
+        ...operation.tasks.map((task) => task.durationMillis || 0)
+    );
+    const expectedTaskIds = new Set(operation.tasks.map((task) => task.id));
+    const existingBranches = new Map();
+
+    for (const branch of branches.querySelectorAll(".tree-branch")) {
+        const taskId = branch.querySelector(".task-leaf")?.dataset.taskId;
+        if (!expectedTaskIds.has(taskId)) {
+            if (state.tooltipTaskId === taskId) {
+                hideTooltip();
+            }
+            branch.remove();
+        } else {
+            existingBranches.set(taskId, branch);
+        }
+    }
+
+    operation.tasks.forEach((task, index) => {
+        let branch = existingBranches.get(task.id);
+        if (!branch) {
+            branch = createTaskBranch();
+        }
+
+        const currentBranchAtIndex = branches.children[index];
+        if (currentBranchAtIndex !== branch) {
+            branches.insertBefore(branch, currentBranchAtIndex || null);
+        }
+
+        updateTaskLeaf(
+                branch.querySelector(".task-leaf"),
+                task,
+                maxDuration
+        );
+    });
+}
+
+function createEmptyTaskState() {
+    const empty = document.createElement("div");
+    empty.className = "tree-no-tasks";
+    empty.innerHTML = `
+        <span aria-hidden="true"></span>
+        <p><strong>No tracked tasks</strong><br>
+        The operation ran without calls through <code>GhostWork.executor()</code>.</p>
     `;
+    return empty;
 }
 
-function filteredOperations() {
-    const operationTaskText = new Map();
-    for (const task of state.report.tasks) {
-        const previous = operationTaskText.get(task.operationId) || "";
-        operationTaskText.set(task.operationId, `${previous} ${task.name} ${task.state}`.toLowerCase());
-    }
+function createTaskBranch() {
+    const branch = document.createElement("div");
+    branch.className = "tree-branch";
 
-    return [...state.report.operations]
-        .filter((operation) => {
-            const text = `${operation.name} ${operation.state} ${operationTaskText.get(operation.id) || ""}`.toLowerCase();
-            return !state.filter || text.includes(state.filter);
-        })
-        .filter((operation) => !state.stateFilter || operation.state === state.stateFilter)
-        .sort(compareOperations);
+    const leaf = document.createElement("article");
+    leaf.tabIndex = 0;
+    leaf.className = "task-leaf";
+    leaf.innerHTML = `
+        <div class="task-line">
+            <span class="task-status" aria-hidden="true"></span>
+            <strong class="task-name"></strong>
+            <span class="task-duration"></span>
+        </div>
+        <div class="task-subline">
+            <span class="task-state-label"></span>
+            <span class="diagnostic-label" hidden></span>
+            <span class="task-started"></span>
+        </div>
+        <div class="duration-track" aria-hidden="true">
+            <span class="duration-fill"></span>
+        </div>
+    `;
+
+    leaf.addEventListener(
+            "mouseenter",
+            (event) => showTooltip(leaf.currentTask, event)
+    );
+    leaf.addEventListener("mousemove", positionTooltip);
+    leaf.addEventListener("mouseleave", hideTooltip);
+    leaf.addEventListener(
+            "focus",
+            (event) => showTooltip(leaf.currentTask, event)
+    );
+    leaf.addEventListener("blur", hideTooltip);
+    branch.appendChild(leaf);
+    return branch;
 }
 
-function compareOperations(left, right) {
-    if (state.sort === "duration") {
-        return right.durationMillis - left.durationMillis;
+function updateTaskLeaf(leaf, task, maxDuration) {
+    const className = [
+        "task-leaf",
+        `timing-${task.timing}`,
+        `task-state-${task.state}`,
+        task.stuck ? "is-stuck" : "",
+        task.ghost ? "is-ghost" : ""
+    ].filter(Boolean).join(" ");
+
+    if (leaf.className !== className) {
+        leaf.className = className;
     }
-    if (state.sort === "name") {
-        return left.name.localeCompare(right.name);
+    leaf.currentTask = task;
+    leaf.dataset.taskId = task.id;
+
+    const relativeWidth = Math.max(
+        6,
+        Math.round(((task.durationMillis || 0) / maxDuration) * 100)
+    );
+    const diagnostic = task.ghost
+        ? "Ghost"
+        : task.stuck
+            ? "Stuck"
+            : task.timing === "CRITICAL"
+                ? "Critical"
+                : task.timing === "SLOW"
+                    ? "Slow"
+                    : "";
+
+    leaf.querySelector(".task-name").textContent = task.name;
+    leaf.querySelector(".task-duration").textContent =
+        formatDuration(task.durationMillis || 0);
+    leaf.querySelector(".task-state-label").textContent = task.state;
+    leaf.querySelector(".task-started").textContent =
+        formatInstant(task.startedAt || task.createdAt);
+
+    const diagnosticLabel = leaf.querySelector(".diagnostic-label");
+    diagnosticLabel.textContent = diagnostic;
+    diagnosticLabel.hidden = !diagnostic;
+    leaf.querySelector(".duration-fill").style.setProperty(
+            "--task-width",
+            `${relativeWidth}%`
+    );
+
+    if (state.tooltipTaskId === task.id && !elements.tooltip.hidden) {
+        updateTooltipContent(task);
     }
-    if (state.sort === "state") {
-        return left.state.localeCompare(right.state);
+}
+
+function showTooltip(task, event) {
+    if (!task) {
+        return;
     }
-    if (state.sort === "tasks") {
-        return right.taskCount - left.taskCount;
+    state.tooltipTaskId = task.id;
+    updateTooltipContent(task);
+    elements.tooltip.hidden = false;
+    positionTooltip(event);
+}
+
+function updateTooltipContent(task) {
+    elements.tooltipTitle.textContent = task.name;
+    elements.tooltipState.textContent = task.state;
+    elements.tooltipDuration.textContent = task.durationMillis == null
+        ? "Not started"
+        : formatDuration(task.durationMillis);
+    elements.tooltipQueue.textContent = formatDuration(task.queueMillis || 0);
+    elements.tooltipStarted.textContent = formatInstant(task.startedAt);
+    elements.tooltipFinished.textContent = task.finishedAt
+        ? formatInstant(task.finishedAt)
+        : "Still running";
+    elements.tooltipId.textContent = task.id;
+    elements.tooltipDiagnostic.textContent = task.ghost
+        ? "Ghost task: the task is still running after its parent operation finished."
+        : task.stuck
+            ? `Stuck task: running longer than ${state.report.stuckThresholdSeconds} seconds.`
+            : task.timing === "CRITICAL"
+                ? "Completed or running beyond the configured critical duration."
+                : task.timing === "SLOW"
+                    ? "This task crossed the configured slow duration."
+                    : "This task is within the expected duration.";
+}
+
+function positionTooltip(event) {
+    if (elements.tooltip.hidden) {
+        return;
     }
-    return new Date(right.startedAt || 0) - new Date(left.startedAt || 0);
+    const margin = 14;
+    const width = elements.tooltip.offsetWidth;
+    const height = elements.tooltip.offsetHeight;
+    const anchor = event.currentTarget?.getBoundingClientRect();
+    const pointerX = Number.isFinite(event.clientX)
+        ? event.clientX
+        : anchor?.right || margin;
+    const pointerY = Number.isFinite(event.clientY)
+        ? event.clientY
+        : anchor?.top || margin;
+    const requestedX = pointerX + margin;
+    const requestedY = pointerY + margin;
+    elements.tooltip.style.left =
+        `${Math.max(margin, Math.min(requestedX, window.innerWidth - width - margin))}px`;
+    elements.tooltip.style.top =
+        `${Math.max(margin, Math.min(requestedY, window.innerHeight - height - margin))}px`;
+}
+
+function hideTooltip() {
+    elements.tooltip.hidden = true;
+    state.tooltipTaskId = null;
+}
+
+function ensureSelection() {
+    const selectedStillVisible = state.report.operations.some(
+        (operation) => operation.id === state.selectedOperationId
+    );
+    if (!selectedStillVisible) {
+        state.selectedOperationId = state.report.operations[0]?.id || null;
+    }
 }
 
 function selectedOperation() {
-    if (!state.selectedOperationId && state.report.operations.length > 0) {
-        state.selectedOperationId = state.report.operations[0].id;
-    }
-    return state.report.operations.find((operation) => operation.id === state.selectedOperationId);
+    return state.report?.operations.find(
+        (operation) => operation.id === state.selectedOperationId
+    );
+}
+
+function formatCount(value) {
+    return new Intl.NumberFormat().format(Number(value || 0));
 }
 
 function formatDuration(value) {
     const millis = Number(value || 0);
     if (millis < 1000) {
-        return `${millis} ms`;
+        return `${Math.round(millis)} ms`;
     }
     const seconds = millis / 1000;
     if (seconds < 60) {
@@ -237,5 +566,3 @@ function escapeHtml(value) {
 }
 
 refresh();
-setInterval(refresh, 2000);
-
