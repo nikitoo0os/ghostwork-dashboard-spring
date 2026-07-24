@@ -94,6 +94,41 @@ class GhostWorkDashboardAutoConfigurationTest {
     }
 
     @Test
+    void shouldRejectDefaultPageSizeAboveMaximum() {
+        contextRunner
+                .withUserConfiguration(GhostWorkTestConfiguration.class)
+                .withPropertyValues(
+                        "ghostwork.dashboard.enabled=true",
+                        "ghostwork.dashboard.default-page-size=101",
+                        "ghostwork.dashboard.max-page-size=100"
+                )
+                .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
+    void shouldRejectSlowThresholdAboveCriticalThreshold() {
+        contextRunner
+                .withUserConfiguration(GhostWorkTestConfiguration.class)
+                .withPropertyValues(
+                        "ghostwork.dashboard.enabled=true",
+                        "ghostwork.dashboard.slow-task-threshold-seconds=61",
+                        "ghostwork.dashboard.critical-task-threshold-seconds=60"
+                )
+                .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
+    void shouldRejectRefreshIntervalsBelowFiveHundredMilliseconds() {
+        contextRunner
+                .withUserConfiguration(GhostWorkTestConfiguration.class)
+                .withPropertyValues(
+                        "ghostwork.dashboard.enabled=true",
+                        "ghostwork.dashboard.refresh-interval-millis=499"
+                )
+                .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
     void shouldAllowUserControllerOverride() {
         contextRunner
                 .withUserConfiguration(

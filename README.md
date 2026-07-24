@@ -1,5 +1,11 @@
 # GhostWork Dashboard Spring
 
+[![Build](https://github.com/nikitoo0os/ghostwork-dashboard-spring/actions/workflows/ci.yml/badge.svg)](https://github.com/nikitoo0os/ghostwork-dashboard-spring/actions/workflows/ci.yml)
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.nikitoo0os/ghostwork-dashboard-spring)](https://central.sonatype.com/artifact/io.github.nikitoo0os/ghostwork-dashboard-spring)
+[![Latest release](https://img.shields.io/github/v/release/nikitoo0os/ghostwork-dashboard-spring)](https://github.com/nikitoo0os/ghostwork-dashboard-spring/releases/latest)
+[![Java 21](https://img.shields.io/badge/Java-21%2B-007396)](https://adoptium.net/)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+
 GhostWork Dashboard Spring adds live operation and task diagnostics to Spring
 Boot applications using [GhostWork](https://github.com/nikitoo0os/ghostwork).
 
@@ -18,7 +24,8 @@ The dashboard provides:
 
 - Java 21 or newer
 - Spring Boot 3.4.x
-- GhostWork 0.2.0
+- GhostWork 0.4.x
+- Spring MVC application (WebFlux is not supported)
 
 ## Installation
 
@@ -26,7 +33,7 @@ The dashboard provides:
 <dependency>
     <groupId>io.github.nikitoo0os</groupId>
     <artifactId>ghostwork-dashboard-spring</artifactId>
-    <version>0.3.0</version>
+    <version>0.4.0</version>
 </dependency>
 ```
 
@@ -119,10 +126,32 @@ operation names may contain operational details.
 
 ## Storage
 
-Pagination limits the HTTP response and browser DOM size. GhostWork 0.2.0 still
-keeps diagnostics in its in-memory registry for the lifetime of the
-application, so long-running production services should account for registry
-growth until retention policies are available in core.
+Pagination limits the HTTP response and browser DOM size. GhostWork stores
+diagnostics in memory, so production applications should configure core
+retention and schedule cleanup:
+
+```java
+@Bean
+GhostWork ghostWork(ExecutorService executorService) {
+    RetentionPolicy retention = new RetentionPolicy(
+            10_000,
+            Duration.ofHours(24),
+            Duration.ofMinutes(5)
+    );
+    return GhostWork.create(executorService, retention);
+}
+
+@Bean
+ScheduledFuture<?> ghostWorkCleanup(
+        GhostWork ghostWork,
+        ScheduledExecutorService scheduler
+) {
+    return ghostWork.startRetentionCleanup(scheduler);
+}
+```
+
+Completed operations are removed by TTL and count. Operations that still own
+active tasks are retained.
 
 ## License
 

@@ -1,16 +1,32 @@
 package io.nikitoo0os.dashboard;
 
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Min;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
 
+@Validated
 @ConfigurationProperties(prefix = "ghostwork.dashboard")
 public class GhostWorkDashboardProperties {
 
     private boolean enabled = false;
+
+    @Min(1)
     private long defaultStuckThresholdSeconds = 60;
+
+    @Min(1)
     private int defaultPageSize = 25;
+
+    @Min(1)
     private int maxPageSize = 100;
+
+    @Min(500)
     private long refreshIntervalMillis = 2000;
+
+    @Min(1)
     private long slowTaskThresholdSeconds = 10;
+
+    @Min(1)
     private long criticalTaskThresholdSeconds = 60;
 
     public boolean isEnabled() {
@@ -26,11 +42,6 @@ public class GhostWorkDashboardProperties {
     }
 
     public void setDefaultStuckThresholdSeconds(long defaultStuckThresholdSeconds) {
-        if (defaultStuckThresholdSeconds <= 0) {
-            throw new IllegalArgumentException(
-                    "Default stuck threshold must be positive"
-            );
-        }
         this.defaultStuckThresholdSeconds = defaultStuckThresholdSeconds;
     }
 
@@ -39,9 +50,6 @@ public class GhostWorkDashboardProperties {
     }
 
     public void setDefaultPageSize(int defaultPageSize) {
-        if (defaultPageSize <= 0) {
-            throw new IllegalArgumentException("Default page size must be positive");
-        }
         this.defaultPageSize = defaultPageSize;
     }
 
@@ -50,9 +58,6 @@ public class GhostWorkDashboardProperties {
     }
 
     public void setMaxPageSize(int maxPageSize) {
-        if (maxPageSize <= 0) {
-            throw new IllegalArgumentException("Maximum page size must be positive");
-        }
         this.maxPageSize = maxPageSize;
     }
 
@@ -61,9 +66,6 @@ public class GhostWorkDashboardProperties {
     }
 
     public void setRefreshIntervalMillis(long refreshIntervalMillis) {
-        if (refreshIntervalMillis < 500) {
-            throw new IllegalArgumentException("Refresh interval must be at least 500 ms");
-        }
         this.refreshIntervalMillis = refreshIntervalMillis;
     }
 
@@ -72,9 +74,6 @@ public class GhostWorkDashboardProperties {
     }
 
     public void setSlowTaskThresholdSeconds(long slowTaskThresholdSeconds) {
-        if (slowTaskThresholdSeconds <= 0) {
-            throw new IllegalArgumentException("Slow task threshold must be positive");
-        }
         this.slowTaskThresholdSeconds = slowTaskThresholdSeconds;
     }
 
@@ -83,9 +82,16 @@ public class GhostWorkDashboardProperties {
     }
 
     public void setCriticalTaskThresholdSeconds(long criticalTaskThresholdSeconds) {
-        if (criticalTaskThresholdSeconds <= 0) {
-            throw new IllegalArgumentException("Critical task threshold must be positive");
-        }
         this.criticalTaskThresholdSeconds = criticalTaskThresholdSeconds;
+    }
+
+    @AssertTrue(message = "Default page size must not exceed maximum page size")
+    public boolean isPageSizeRangeValid() {
+        return defaultPageSize <= maxPageSize;
+    }
+
+    @AssertTrue(message = "Slow threshold must not exceed critical threshold")
+    public boolean isTaskThresholdRangeValid() {
+        return slowTaskThresholdSeconds <= criticalTaskThresholdSeconds;
     }
 }
