@@ -459,9 +459,41 @@ h2 {
 
 .state-FAILED,
 .state-TIMED_OUT,
+.state-ABORTED,
 .state-REJECTED,
 .state-CANCELLED {
     color: var(--red);
+}
+
+.request-details,
+.timeline {
+    width: min(100%, 560px);
+    padding: 14px 16px;
+    border-left: 1px solid var(--line-strong);
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.request-details {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 16px;
+}
+
+.request-details strong,
+.timeline strong {
+    color: var(--text);
+}
+
+.timeline {
+    display: grid;
+    gap: 7px;
+}
+
+.timeline-entry {
+    display: grid;
+    grid-template-columns: 86px minmax(0, 1fr);
+    gap: 10px;
 }
 
 .state-muted {

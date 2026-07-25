@@ -14,6 +14,7 @@ Boot applications using [GhostWork](https://github.com/nikitoo0os/ghostwork).
 The dashboard provides:
 
 - a live operation-to-task execution tree;
+- HTTP request metadata and operation/task timelines;
 - per-task duration, queue time, state, and diagnostic details;
 - duration colors for normal, slow, and critical tasks;
 - separate stuck-task and ghost-task diagnostics;
@@ -24,7 +25,7 @@ The dashboard provides:
 
 - Java 21 or newer
 - Spring Boot 3.4.x
-- GhostWork 0.4.x
+- GhostWork 0.6.x
 - Spring MVC application (WebFlux is not supported)
 
 ## Installation
@@ -33,7 +34,7 @@ The dashboard provides:
 <dependency>
     <groupId>io.github.nikitoo0os</groupId>
     <artifactId>ghostwork-dashboard-spring</artifactId>
-    <version>0.4.0</version>
+    <version>0.6.0</version>
 </dependency>
 ```
 
@@ -56,11 +57,19 @@ ghostwork:
 
 Then open `http://localhost:8080/ghostwork/`.
 
+## HTTP Request Operations
+
+Add `ghostwork-spring-webmvc:0.6.0` to turn each Spring MVC request into an
+operation automatically. No controller annotation or manual wrapper is
+required. The dashboard then shows the normalized route, response status,
+request identifiers, async lifecycle, child tasks, timeline, and tasks that
+outlived the response.
+
 ## Tracking Tasks
 
-`@TrackedOperation` creates the operation boundary. Individual business steps
-become visible task nodes when they are submitted through
-`GhostWork.executor()` while that operation is active.
+For non-HTTP work, `@TrackedOperation` creates the operation boundary.
+Individual business steps become visible task nodes when they are submitted
+through `GhostWork.executor()` while that operation is active.
 
 ```java
 @TrackedOperation("Marketplace Product Sync")

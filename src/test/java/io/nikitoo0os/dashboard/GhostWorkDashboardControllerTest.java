@@ -1,6 +1,7 @@
 package io.nikitoo0os.dashboard;
 
 import io.nikitoo0os.GhostWork;
+import io.nikitoo0os.OperationMetadata;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -138,6 +139,38 @@ class GhostWorkDashboardControllerTest {
         detached[0].get(1, TimeUnit.SECONDS);
     }
 
+    @Test
+    void shouldExposeOperationMetadataAndTimeline() {
+        TestRequestMetadata metadata =
+                new TestRequestMetadata("GET", "/orders/{id}");
+        var handle = ghostWork.startOperation(
+                "GET /orders/{id}",
+                metadata
+        );
+        handle.complete();
+
+        GhostWorkDashboardController.DashboardReport report = report(
+                0,
+                25,
+                "",
+                "",
+                "startedAt",
+                "desc"
+        );
+
+        assertThat(report.operations()).singleElement()
+                .satisfies(operation -> {
+                    assertThat(operation.requestMetadata())
+                            .isEqualTo(metadata);
+                    assertThat(operation.timeline())
+                            .extracting(io.nikitoo0os.TimelineEntry::type)
+                            .containsExactly(
+                                    "OPERATION_STARTED",
+                                    "OPERATION_FINISHED"
+                            );
+                });
+    }
+
     private void createCompletedOperation(
             String operationName,
             String taskName
@@ -176,5 +209,11 @@ class GhostWorkDashboardControllerTest {
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    private record TestRequestMetadata(
+            String method,
+            String route
+    ) implements OperationMetadata {
     }
 }

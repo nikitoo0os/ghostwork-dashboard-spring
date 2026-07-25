@@ -3,6 +3,9 @@ package io.nikitoo0os.dashboard;
 import io.nikitoo0os.GhostWork;
 import io.nikitoo0os.GhostWorkReport;
 import io.nikitoo0os.OperationView;
+import io.nikitoo0os.OperationDetails;
+import io.nikitoo0os.OperationMetadata;
+import io.nikitoo0os.TimelineEntry;
 import io.nikitoo0os.TaskView;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,7 +32,8 @@ public class GhostWorkDashboardController {
             "RUNNING",
             "COMPLETED",
             "FAILED",
-            "TIMED_OUT"
+            "TIMED_OUT",
+            "ABORTED"
     );
     private static final Set<String> SORT_FIELDS = Set.of(
             "startedAt",
@@ -81,7 +85,14 @@ public class GhostWorkDashboardController {
                 Duration.ofSeconds(request.stuckThresholdSeconds())
         );
 
-        Set<UUID> ghostTaskIds = taskIds(report.ghostTasks());
+        Set<UUID> ghostTaskIds = report.operations()
+                .stream()
+                .flatMap(operation -> ghostWork
+                        .operationDetails(operation.id())
+                        .ghostTasks()
+                        .stream())
+                .map(task -> task.taskId())
+                .collect(Collectors.toUnmodifiableSet());
         Set<UUID> stuckTaskIds = taskIds(report.stuckTasks());
         Map<UUID, List<TaskRow>> tasksByOperation = report.tasks()
                 .stream()
@@ -101,7 +112,8 @@ public class GhostWorkDashboardController {
                 .map(operation -> OperationRow.from(
                         operation,
                         tasksByOperation.getOrDefault(operation.id(), List.of()),
-                        generatedAt
+                        generatedAt,
+                        ghostWork.operationDetails(operation.id())
                 ))
                 .toList();
 
@@ -135,7 +147,9 @@ public class GhostWorkDashboardController {
                 DashboardTotals.from(
                         allOperations,
                         report.tasks().size(),
-                        report.ghostTasks().size(),
+                        allOperations.stream()
+                                .mapToInt(OperationRow::ghostTaskCount)
+                                .sum(),
                         report.stuckTasks().size()
                 ),
                 new PageInfo(
@@ -342,12 +356,16 @@ public class GhostWorkDashboardController {
             int failedTaskCount,
             int rejectedTaskCount,
             int cancelledTaskCount,
-            List<TaskRow> tasks
+            List<TaskRow> tasks,
+            OperationMetadata requestMetadata,
+            int ghostTaskCount,
+            List<TimelineEntry> timeline
     ) {
         static OperationRow from(
                 OperationView operation,
                 List<TaskRow> tasks,
-                Instant generatedAt
+                Instant generatedAt,
+                OperationDetails details
         ) {
             List<TaskRow> sortedTasks = tasks.stream()
                     .sorted(Comparator.comparing(
@@ -372,7 +390,10 @@ public class GhostWorkDashboardController {
                     countTaskState(tasks, "FAILED"),
                     countTaskState(tasks, "REJECTED"),
                     countTaskState(tasks, "CANCELLED"),
-                    sortedTasks
+                    sortedTasks,
+                    details.metadata(),
+                    (int) tasks.stream().filter(TaskRow::ghost).count(),
+                    details.timeline()
             );
         }
     }

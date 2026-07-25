@@ -299,6 +299,60 @@ function updateOperationNode(operation) {
         `${operation.taskCount} tasks`;
     root.querySelector(".operation-node-started").textContent =
         formatInstant(operation.startedAt);
+    updateRequestDetails(root, operation);
+    updateTimeline(root, operation);
+}
+
+function updateRequestDetails(root, operation) {
+    let details = elements.executionTree.querySelector(".request-details");
+    const metadata = operation.requestMetadata;
+    if (!metadata) {
+        details?.remove();
+        return;
+    }
+    if (!details) {
+        details = document.createElement("section");
+        details.className = "request-details";
+        root.insertAdjacentElement("afterend", details);
+    }
+    const values = [
+        ["Request ID", metadata.requestId],
+        ["Route", `${metadata.httpMethod} ${metadata.uriTemplate}`],
+        ["Status", metadata.responseStatus ?? "running"],
+        ["Remote", metadata.remoteAddress || "unknown"],
+        ["Principal", metadata.principalName || "anonymous"],
+        ["Async", metadata.async ? "yes" : "no"],
+        ["Ghost tasks", operation.ghostTaskCount || 0],
+        ["Completed", metadata.completedAt
+            ? formatInstant(metadata.completedAt)
+            : "running"]
+    ];
+    details.innerHTML = values.map(([label, value]) =>
+        `<span>${escapeHtml(label)}<br><strong>${escapeHtml(value)}</strong></span>`
+    ).join("");
+}
+
+function updateTimeline(root, operation) {
+    let timeline = elements.executionTree.querySelector(".timeline");
+    if (!operation.timeline?.length) {
+        timeline?.remove();
+        return;
+    }
+    if (!timeline) {
+        timeline = document.createElement("section");
+        timeline.className = "timeline";
+        const details = elements.executionTree.querySelector(".request-details");
+        (details || root).insertAdjacentElement("afterend", timeline);
+    }
+    timeline.innerHTML = `
+        <strong>Timeline</strong>
+        ${operation.timeline.map((entry) => `
+            <div class="timeline-entry">
+                <time>${escapeHtml(new Date(entry.timestamp).toLocaleTimeString())}</time>
+                <span>${escapeHtml(entry.description)}</span>
+            </div>
+        `).join("")}
+    `;
 }
 
 function reconcileTaskBranches(operation) {
