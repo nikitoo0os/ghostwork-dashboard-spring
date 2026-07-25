@@ -2,6 +2,8 @@ package io.nikitoo0os.dashboard;
 
 import io.nikitoo0os.GhostWork;
 import io.nikitoo0os.OperationMetadata;
+import io.nikitoo0os.OperationScope;
+import io.nikitoo0os.CancellationCause;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -169,6 +171,52 @@ class GhostWorkDashboardControllerTest {
                                     "OPERATION_FINISHED"
                             );
                 });
+    }
+
+    @Test
+    void shouldExposeOperationAndTaskCancellation() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        var handle = ghostWork.startOperation("Cancelled import", null);
+        try (OperationScope ignored = handle.openScope()) {
+            ghostWork.executor().submit("Waiting request", () -> {
+                started.countDown();
+                await(release);
+            });
+        }
+        assertThat(started.await(1, TimeUnit.SECONDS)).isTrue();
+
+        ghostWork.cancelOperation(
+                handle.id(),
+                CancellationCause.USER_REQUEST
+        );
+
+        GhostWorkDashboardController.DashboardReport report = report(
+                0,
+                25,
+                "",
+                "CANCELLED",
+                "startedAt",
+                "desc"
+        );
+        assertThat(report.totals().cancelledOperations()).isEqualTo(1);
+        assertThat(report.operations()).singleElement()
+                .satisfies(operation -> {
+                    assertThat(operation.cancellation().requested()).isTrue();
+                    assertThat(operation.cancellation().cause())
+                            .isEqualTo(CancellationCause.USER_REQUEST);
+                    assertThat(operation.tasks()).singleElement()
+                            .satisfies(task -> {
+                                assertThat(task.cancellation()
+                                        .cancellationRequested()).isTrue();
+                                assertThat(task.cancellation()
+                                        .cancellationCause())
+                                        .isEqualTo(
+                                                CancellationCause.USER_REQUEST
+                                        );
+                            });
+                });
+        release.countDown();
     }
 
     private void createCompletedOperation(

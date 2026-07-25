@@ -7,6 +7,9 @@ import io.nikitoo0os.OperationDetails;
 import io.nikitoo0os.OperationMetadata;
 import io.nikitoo0os.TimelineEntry;
 import io.nikitoo0os.TaskView;
+import io.nikitoo0os.TaskDiagnostics;
+import io.nikitoo0os.TaskCancellationView;
+import io.nikitoo0os.OperationCancellationView;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -33,7 +36,8 @@ public class GhostWorkDashboardController {
             "COMPLETED",
             "FAILED",
             "TIMED_OUT",
-            "ABORTED"
+            "ABORTED",
+            "CANCELLED"
     );
     private static final Set<String> SORT_FIELDS = Set.of(
             "startedAt",
@@ -94,10 +98,20 @@ public class GhostWorkDashboardController {
                 .map(task -> task.taskId())
                 .collect(Collectors.toUnmodifiableSet());
         Set<UUID> stuckTaskIds = taskIds(report.stuckTasks());
+        Map<UUID, TaskDiagnostics> diagnosticsByTask = report.operations()
+                .stream()
+                .flatMap(operation -> ghostWork
+                        .taskDiagnostics(operation.id())
+                        .stream())
+                .collect(Collectors.toMap(
+                        TaskDiagnostics::taskId,
+                        Function.identity()
+                ));
         Map<UUID, List<TaskRow>> tasksByOperation = report.tasks()
                 .stream()
                 .map(task -> TaskRow.from(
                         task,
+                        diagnosticsByTask.get(task.id()),
                         generatedAt,
                         ghostTaskIds.contains(task.id()),
                         stuckTaskIds.contains(task.id()),
@@ -298,6 +312,7 @@ public class GhostWorkDashboardController {
             int runningOperations,
             int completedOperations,
             int failedOperations,
+            int cancelledOperations,
             int tasks,
             int runningTasks,
             int completedTasks,
@@ -321,6 +336,7 @@ public class GhostWorkDashboardController {
                     count(operations, OperationRow::state, "RUNNING"),
                     count(operations, OperationRow::state, "COMPLETED"),
                     count(operations, OperationRow::state, "FAILED"),
+                    count(operations, OperationRow::state, "CANCELLED"),
                     taskCount,
                     count(tasks, TaskRow::state, "RUNNING"),
                     count(tasks, TaskRow::state, "COMPLETED"),
@@ -359,7 +375,8 @@ public class GhostWorkDashboardController {
             List<TaskRow> tasks,
             OperationMetadata requestMetadata,
             int ghostTaskCount,
-            List<TimelineEntry> timeline
+            List<TimelineEntry> timeline,
+            OperationCancellationView cancellation
     ) {
         static OperationRow from(
                 OperationView operation,
@@ -393,7 +410,8 @@ public class GhostWorkDashboardController {
                     sortedTasks,
                     details.metadata(),
                     (int) tasks.stream().filter(TaskRow::ghost).count(),
-                    details.timeline()
+                    details.timeline(),
+                    details.cancellation()
             );
         }
     }
@@ -410,10 +428,14 @@ public class GhostWorkDashboardController {
             Long queueMillis,
             boolean ghost,
             boolean stuck,
-            String timing
+            String timing,
+            String parentTaskId,
+            TaskCancellationView cancellation,
+            String classification
     ) {
         static TaskRow from(
                 TaskView task,
+                TaskDiagnostics diagnostics,
                 Instant generatedAt,
                 boolean ghost,
                 boolean stuck,
@@ -442,7 +464,18 @@ public class GhostWorkDashboardController {
                     queueMillis,
                     ghost,
                     stuck,
-                    timing(durationMillis, properties)
+                    timing(durationMillis, properties),
+                    diagnostics == null || diagnostics.parentTaskId() == null
+                            ? null
+                            : diagnostics.parentTaskId().toString(),
+                    diagnostics == null
+                            ? TaskCancellationView.none(
+                                    io.nikitoo0os.TaskCancellationMode.INHERIT
+                            )
+                            : diagnostics.cancellation(),
+                    diagnostics == null
+                            ? "NORMAL"
+                            : diagnostics.classification().name()
             );
         }
 

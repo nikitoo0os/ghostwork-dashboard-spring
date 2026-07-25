@@ -46,6 +46,8 @@ const elements = {
     tooltipQueue: document.querySelector("#tooltipQueue"),
     tooltipStarted: document.querySelector("#tooltipStarted"),
     tooltipFinished: document.querySelector("#tooltipFinished"),
+    tooltipParent: document.querySelector("#tooltipParent"),
+    tooltipCancellation: document.querySelector("#tooltipCancellation"),
     tooltipId: document.querySelector("#tooltipId"),
     tooltipDiagnostic: document.querySelector("#tooltipDiagnostic")
 };
@@ -306,7 +308,8 @@ function updateOperationNode(operation) {
 function updateRequestDetails(root, operation) {
     let details = elements.executionTree.querySelector(".request-details");
     const metadata = operation.requestMetadata;
-    if (!metadata) {
+    const cancellation = operation.cancellation;
+    if (!metadata && !cancellation?.requested) {
         details?.remove();
         return;
     }
@@ -315,18 +318,29 @@ function updateRequestDetails(root, operation) {
         details.className = "request-details";
         root.insertAdjacentElement("afterend", details);
     }
-    const values = [
-        ["Request ID", metadata.requestId],
-        ["Route", `${metadata.httpMethod} ${metadata.uriTemplate}`],
-        ["Status", metadata.responseStatus ?? "running"],
-        ["Remote", metadata.remoteAddress || "unknown"],
-        ["Principal", metadata.principalName || "anonymous"],
-        ["Async", metadata.async ? "yes" : "no"],
-        ["Ghost tasks", operation.ghostTaskCount || 0],
-        ["Completed", metadata.completedAt
-            ? formatInstant(metadata.completedAt)
-            : "running"]
-    ];
+    const values = [];
+    if (metadata) {
+        values.push(
+            ["Request ID", metadata.requestId],
+            ["Route", `${metadata.httpMethod} ${metadata.uriTemplate}`],
+            ["Status", metadata.responseStatus ?? "running"],
+            ["Remote", metadata.remoteAddress || "unknown"],
+            ["Principal", metadata.principalName || "anonymous"],
+            ["Async", metadata.async ? "yes" : "no"],
+            ["Ghost tasks", operation.ghostTaskCount || 0],
+            ["Completed", metadata.completedAt
+                ? formatInstant(metadata.completedAt)
+                : "running"]
+        );
+    }
+    if (cancellation?.requested) {
+        values.push(
+            ["Cancellation", `${cancellation.cause} · ${cancellation.stillActiveTasks} active`],
+            ["Targeted", cancellation.targetedTasks],
+            ["Cancelled", cancellation.cancelledTasks],
+            ["Requested", formatInstant(cancellation.requestedAt)]
+        );
+    }
     details.innerHTML = values.map(([label, value]) =>
         `<span>${escapeHtml(label)}<br><strong>${escapeHtml(value)}</strong></span>`
     ).join("");
@@ -480,10 +494,18 @@ function updateTaskLeaf(leaf, task, maxDuration) {
         6,
         Math.round(((task.durationMillis || 0) / maxDuration) * 100)
     );
-    const diagnostic = task.ghost
-        ? "Ghost"
-        : task.stuck
+    const diagnostic = task.classification === "CANCELLATION_IGNORED"
+        ? "Cancel ignored"
+        : task.classification === "DETACHED"
+            ? "Detached"
+            : task.ghost
+                ? "Ghost"
+            : task.stuck
             ? "Stuck"
+            : task.cancellation?.cancellationRequested
+                ? task.cancellation.gracePeriodExceeded
+                    ? "Cancel ignored"
+                    : "Cancel requested"
             : task.timing === "CRITICAL"
                 ? "Critical"
                 : task.timing === "SLOW"
@@ -531,8 +553,20 @@ function updateTooltipContent(task) {
     elements.tooltipFinished.textContent = task.finishedAt
         ? formatInstant(task.finishedAt)
         : "Still running";
+    elements.tooltipParent.textContent = task.parentTaskId || "Root task";
+    elements.tooltipCancellation.textContent =
+        task.cancellation?.cancellationRequested
+            ? `${task.cancellation.status} · ${task.cancellation.cancellationCause} · ${task.cancellation.policy}`
+            : `Not requested · ${task.cancellation?.mode || "INHERIT"}`;
     elements.tooltipId.textContent = task.id;
-    elements.tooltipDiagnostic.textContent = task.ghost
+    elements.tooltipDiagnostic.textContent =
+        task.cancellation?.gracePeriodExceeded
+            ? "Cancellation was requested, but the task stayed active beyond the configured grace period."
+            : task.cancellation?.cancellationError
+                ? `Cancellation callback failed: ${task.cancellation.cancellationError}`
+                : task.classification === "DETACHED"
+                    ? "Detached task: it may intentionally outlive its owner operation."
+                    : task.ghost
         ? "Ghost task: the task is still running after its parent operation finished."
         : task.stuck
             ? `Stuck task: running longer than ${state.report.stuckThresholdSeconds} seconds.`

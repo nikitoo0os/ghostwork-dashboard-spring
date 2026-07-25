@@ -18,6 +18,9 @@ The dashboard provides:
 - per-task duration, queue time, state, and diagnostic details;
 - duration colors for normal, slow, and critical tasks;
 - separate stuck-task and ghost-task diagnostics;
+- cancellation cause, policy, Future/interrupt attempts, observation, and
+  grace-period status;
+- explicit detached and cancellation-resistant task classification;
 - server-side search, sorting, filtering, and pagination;
 - automatic refresh without loading every stored operation into the page.
 
@@ -25,7 +28,7 @@ The dashboard provides:
 
 - Java 21 or newer
 - Spring Boot 3.4.x
-- GhostWork 0.6.x
+- GhostWork 0.7.x
 - Spring MVC application (WebFlux is not supported)
 
 ## Installation
@@ -34,7 +37,7 @@ The dashboard provides:
 <dependency>
     <groupId>io.github.nikitoo0os</groupId>
     <artifactId>ghostwork-dashboard-spring</artifactId>
-    <version>0.6.0</version>
+    <version>0.7.0</version>
 </dependency>
 ```
 
@@ -59,7 +62,7 @@ Then open `http://localhost:8080/ghostwork/`.
 
 ## HTTP Request Operations
 
-Add `ghostwork-spring-webmvc:0.6.0` to turn each Spring MVC request into an
+Add `ghostwork-spring-webmvc:0.7.0` to turn each Spring MVC request into an
 operation automatically. No controller annotation or manual wrapper is
 required. The dashboard then shows the normalized route, response status,
 request identifiers, async lifecycle, child tasks, timeline, and tasks that
@@ -95,6 +98,12 @@ threshold.
 
 A **ghost task** is still running after its parent operation has already
 finished. The stuck threshold does not turn a task into a ghost task.
+
+A **detached task** is explicitly allowed to outlive its operation and is not
+reported as a ghost. A **cancellation-ignored task** received a request but
+remained active beyond the configured grace period. The dashboard remains
+read-only: cancellation actions are intentionally not exposed without a
+separate authorization and write-API design.
 
 ## Configuration
 
@@ -161,6 +170,12 @@ ScheduledFuture<?> ghostWorkCleanup(
 
 Completed operations are removed by TTL and count. Operations that still own
 active tasks are retained.
+
+## Migration From 0.6
+
+Existing report parameters and JSON fields remain available. Version 0.7 adds
+operation cancellation aggregates and task hierarchy, policy, cancellation,
+and classification fields.
 
 ## License
 
