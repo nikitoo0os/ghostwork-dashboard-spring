@@ -22,13 +22,15 @@ The dashboard provides:
   grace-period status;
 - explicit detached and cancellation-resistant task classification;
 - server-side search, sorting, filtering, and pagination;
+- a separate Schedules view with per-run timing, state, late, overlap, and
+  long-running diagnostics;
 - automatic refresh without loading every stored operation into the page.
 
 ## Requirements
 
 - Java 21 or newer
 - Spring Boot 3.4.x
-- GhostWork 0.7.x
+- GhostWork 0.8.x
 - Spring MVC application (WebFlux is not supported)
 
 ## Installation
@@ -37,7 +39,7 @@ The dashboard provides:
 <dependency>
     <groupId>io.github.nikitoo0os</groupId>
     <artifactId>ghostwork-dashboard-spring</artifactId>
-    <version>0.7.0</version>
+    <version>0.8.0</version>
 </dependency>
 ```
 
@@ -62,7 +64,7 @@ Then open `http://localhost:8080/ghostwork/`.
 
 ## HTTP Request Operations
 
-Add `ghostwork-spring-webmvc:0.7.0` to turn each Spring MVC request into an
+Add `ghostwork-spring-webmvc:0.8.0` to turn each Spring MVC request into an
 operation automatically. No controller annotation or manual wrapper is
 required. The dashboard then shows the normalized route, response status,
 request identifiers, async lifecycle, child tasks, timeline, and tasks that
@@ -133,6 +135,17 @@ The report API is available at `/ghostwork/api/report`. It accepts `page`,
 `size`, `query`, `state`, `sort`, `direction`, and
 `stuckThresholdSeconds`.
 
+Schedule diagnostics use separate, paginated read-only endpoints:
+
+```text
+GET /ghostwork/api/schedules?page=0&size=25&state=ACTIVE
+GET /ghostwork/api/schedules/{scheduleId}/executions?page=0&size=100
+```
+
+The Schedules view does not duplicate recurring work as one endless task. It
+shows one definition and a recent execution history, with links to the
+operation/root-task identifiers produced for each run.
+
 ## Security
 
 The dashboard is disabled by default and does not secure `/ghostwork/**`
@@ -146,7 +159,7 @@ operation names may contain operational details.
 
 Pagination limits the HTTP response and browser DOM size. GhostWork stores
 diagnostics in memory, so production applications should configure core
-retention and schedule cleanup:
+operation and schedule retention:
 
 ```java
 @Bean
@@ -171,11 +184,11 @@ ScheduledFuture<?> ghostWorkCleanup(
 Completed operations are removed by TTL and count. Operations that still own
 active tasks are retained.
 
-## Migration From 0.6
+## Migration From 0.7
 
-Existing report parameters and JSON fields remain available. Version 0.7 adds
-operation cancellation aggregates and task hierarchy, policy, cancellation,
-and classification fields.
+Existing report parameters and JSON fields remain available. Version 0.8 adds
+new schedule endpoints and a separate Schedules view without changing the
+operation report contract.
 
 ## License
 

@@ -1,6 +1,12 @@
 const state = {
     report: null,
+    scheduleReport: null,
+    scheduleExecutions: null,
     selectedOperationId: null,
+    selectedScheduleId: null,
+    activeView: "operations",
+    schedulePage: 0,
+    scheduleState: "",
     query: "",
     operationState: "",
     sort: "startedAt",
@@ -52,6 +58,25 @@ const elements = {
     tooltipDiagnostic: document.querySelector("#tooltipDiagnostic")
 };
 
+Object.assign(elements, {
+    operationsTab: document.querySelector("#operationsTab"),
+    schedulesTab: document.querySelector("#schedulesTab"),
+    operationMetrics: document.querySelector("#operationMetrics"),
+    operationControls: document.querySelector("#operationControls"),
+    operationStatus: document.querySelector("#operationStatus"),
+    operationWorkspace: document.querySelector("#operationWorkspace"),
+    scheduleView: document.querySelector("#scheduleView"),
+    scheduleStateFilter: document.querySelector("#scheduleStateFilter"),
+    scheduleList: document.querySelector("#scheduleList"),
+    previousSchedulePage: document.querySelector("#previousSchedulePage"),
+    nextSchedulePage: document.querySelector("#nextSchedulePage"),
+    schedulePageLabel: document.querySelector("#schedulePageLabel"),
+    scheduleTitle: document.querySelector("#scheduleTitle"),
+    scheduleState: document.querySelector("#scheduleState"),
+    scheduleSummary: document.querySelector("#scheduleSummary"),
+    executionList: document.querySelector("#executionList")
+});
+
 elements.refreshButton.addEventListener("click", refresh);
 elements.thresholdInput.addEventListener("change", resetAndRefresh);
 elements.stateFilter.addEventListener("change", (event) => {
@@ -83,6 +108,27 @@ elements.previousPage.addEventListener("click", () => {
 elements.nextPage.addEventListener("click", () => {
     if (state.report && state.page + 1 < state.report.page.totalPages) {
         state.page += 1;
+        refresh();
+    }
+});
+elements.operationsTab.addEventListener("click", () => switchView("operations"));
+elements.schedulesTab.addEventListener("click", () => switchView("schedules"));
+elements.scheduleStateFilter.addEventListener("change", (event) => {
+    state.scheduleState = event.target.value;
+    state.schedulePage = 0;
+    state.selectedScheduleId = null;
+    refresh();
+});
+elements.previousSchedulePage.addEventListener("click", () => {
+    if (state.schedulePage > 0) {
+        state.schedulePage -= 1;
+        refresh();
+    }
+});
+elements.nextSchedulePage.addEventListener("click", () => {
+    if (state.scheduleReport
+            && state.schedulePage + 1 < state.scheduleReport.page.totalPages) {
+        state.schedulePage += 1;
         refresh();
     }
 });
@@ -120,18 +166,33 @@ async function refresh() {
 
     elements.refreshButton.classList.add("refreshing");
     try {
-        const response = await fetch(`./api/report?${params}`, {
+        const scheduleParams = new URLSearchParams({
+            page: String(state.schedulePage),
+            size: String(state.size),
+            state: state.scheduleState
+        });
+        const requestOptions = {
             headers: { "Accept": "application/json" },
             cache: "no-store",
             signal: state.request.signal
-        });
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
+        };
+        const [response, scheduleResponse] = await Promise.all([
+            fetch(`./api/report?${params}`, requestOptions),
+            fetch(`./api/schedules?${scheduleParams}`, requestOptions)
+        ]);
+        if (!response.ok || !scheduleResponse.ok) {
+            throw new Error(
+                `HTTP ${!response.ok ? response.status : scheduleResponse.status}`
+            );
         }
 
         state.report = await response.json();
+        state.scheduleReport = await scheduleResponse.json();
         state.page = state.report.page.number;
+        state.schedulePage = state.scheduleReport.page.number;
         ensureSelection();
+        ensureScheduleSelection();
+        await loadScheduleExecutions(requestOptions);
         elements.errorBox.textContent = "";
         elements.lastUpdated.textContent =
             `Updated ${new Date(state.report.generatedAt).toLocaleTimeString()}`;
@@ -160,6 +221,158 @@ function render() {
     renderOperations();
     renderPagination();
     renderTree();
+    renderSchedules();
+    renderScheduleDetails();
+}
+
+function switchView(view) {
+    state.activeView = view;
+    const schedules = view === "schedules";
+    elements.operationsTab.classList.toggle("active", !schedules);
+    elements.schedulesTab.classList.toggle("active", schedules);
+    elements.operationMetrics.hidden = schedules;
+    elements.operationControls.hidden = schedules;
+    elements.operationStatus.hidden = schedules;
+    elements.operationWorkspace.hidden = schedules;
+    elements.scheduleView.hidden = !schedules;
+}
+
+function ensureScheduleSelection() {
+    const schedules = state.scheduleReport?.schedules || [];
+    if (!schedules.some(item => item.id.value === state.selectedScheduleId)) {
+        state.selectedScheduleId = schedules[0]?.id.value || null;
+    }
+}
+
+async function loadScheduleExecutions(requestOptions) {
+    if (!state.selectedScheduleId) {
+        state.scheduleExecutions = null;
+        return;
+    }
+    const response = await fetch(
+        `./api/schedules/${state.selectedScheduleId}/executions?size=100`,
+        requestOptions
+    );
+    if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+    }
+    state.scheduleExecutions = await response.json();
+}
+
+function renderSchedules() {
+    elements.scheduleList.replaceChildren();
+    const schedules = state.scheduleReport?.schedules || [];
+    if (schedules.length === 0) {
+        elements.scheduleList.innerHTML =
+            `<div class="empty-state">No schedules match the current filter.</div>`;
+    }
+    for (const schedule of schedules) {
+        const id = schedule.id.value;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className =
+            `operation-row ${id === state.selectedScheduleId ? "selected" : ""}`;
+        button.innerHTML = `
+            <span class="operation-main">
+                <span class="operation-title">
+                    <span class="state-dot state-${schedule.state}"></span>
+                    <strong>${escapeHtml(schedule.name)}</strong>
+                </span>
+                <span class="operation-meta">
+                    ${escapeHtml(schedule.type)} ·
+                    ${formatCount(schedule.statistics.startedExecutions)} executions
+                </span>
+            </span>
+            <span class="operation-summary">
+                <strong>${formatDuration(durationMillis(schedule.statistics.maxDuration))}</strong>
+                <span>max duration</span>
+            </span>`;
+        button.addEventListener("click", async () => {
+            state.selectedScheduleId = id;
+            await loadScheduleExecutions({
+                headers: { "Accept": "application/json" },
+                cache: "no-store"
+            });
+            renderSchedules();
+            renderScheduleDetails();
+        });
+        elements.scheduleList.appendChild(button);
+    }
+    const page = state.scheduleReport?.page;
+    elements.schedulePageLabel.textContent = !page || page.totalPages === 0
+        ? "Page 0 of 0"
+        : `Page ${page.number + 1} of ${page.totalPages}`;
+    elements.previousSchedulePage.disabled = !page || page.number === 0;
+    elements.nextSchedulePage.disabled =
+        !page || page.totalPages === 0 || page.number + 1 >= page.totalPages;
+}
+
+function renderScheduleDetails() {
+    const report = state.scheduleExecutions;
+    if (!report) {
+        elements.scheduleTitle.textContent = "Execution history";
+        elements.scheduleState.textContent = "No selection";
+        elements.scheduleState.className = "state-chip state-muted";
+        elements.scheduleSummary.replaceChildren();
+        elements.executionList.textContent =
+            "Select a schedule to inspect its executions.";
+        return;
+    }
+    const schedule = report.schedule;
+    const statistics = schedule.statistics;
+    elements.scheduleTitle.textContent = schedule.name;
+    elements.scheduleState.textContent = schedule.state;
+    elements.scheduleState.className = `state-chip state-${schedule.state}`;
+    elements.scheduleSummary.innerHTML = `
+        <div><span>Started</span><strong>${formatCount(statistics.startedExecutions)}</strong></div>
+        <div><span>Failed</span><strong>${formatCount(statistics.failedExecutions)}</strong></div>
+        <div><span>Late</span><strong>${formatCount(statistics.lateExecutions)}</strong></div>
+        <div><span>Overlaps</span><strong>${formatCount(statistics.overlappingExecutions)}</strong></div>
+        <div><span>Possibly missed</span><strong>${formatCount(statistics.possiblyMissedExecutions)}</strong></div>`;
+    elements.executionList.replaceChildren();
+    if (report.executions.length === 0) {
+        elements.executionList.innerHTML =
+            `<div class="empty-state">No retained executions.</div>`;
+        return;
+    }
+    for (const execution of report.executions) {
+        const row = document.createElement("div");
+        row.className = "execution-row";
+        row.innerHTML = `
+            <span class="state-dot state-${execution.state}"></span>
+            <div>
+                <strong>Execution #${execution.executionNumber}</strong>
+                <span>${formatInstant(execution.actualStartAt || execution.expectedStartAt)}</span>
+            </div>
+            <div class="execution-flags">
+                ${execution.timing === "LATE" ? "<span>Late</span>" : ""}
+                ${execution.overlapping ? "<span>Overlap</span>" : ""}
+                ${execution.longRunning ? "<span>Long running</span>" : ""}
+                ${execution.possiblyMissed
+                    ? `<span>Missed ~${execution.missedExecutionsEstimate}</span>`
+                    : ""}
+            </div>
+            <strong>${formatDuration(durationMillis(execution.duration))}</strong>`;
+        elements.executionList.appendChild(row);
+    }
+}
+
+function durationMillis(duration) {
+    if (!duration) {
+        return 0;
+    }
+    if (typeof duration === "number") {
+        return duration;
+    }
+    if (typeof duration === "string" && duration.startsWith("PT")) {
+        const match = duration.match(/PT(?:(\d+)H)?(?:(\d+)M)?([\d.]+)?S?/);
+        if (match) {
+            return ((Number(match[1] || 0) * 3600)
+                + (Number(match[2] || 0) * 60)
+                + Number(match[3] || 0)) * 1000;
+        }
+    }
+    return 0;
 }
 
 function renderMetrics() {

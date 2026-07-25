@@ -13,6 +13,7 @@ import io.nikitoo0os.OperationCancellationView;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Duration;
@@ -26,6 +27,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import io.nikitoo0os.scheduling.ScheduleExecutionQuery;
+import io.nikitoo0os.scheduling.ScheduleExecutionState;
+import io.nikitoo0os.scheduling.ScheduleExecutionView;
+import io.nikitoo0os.scheduling.ScheduleId;
+import io.nikitoo0os.scheduling.ScheduleQuery;
+import io.nikitoo0os.scheduling.ScheduleState;
+import io.nikitoo0os.scheduling.ScheduleView;
 
 @RestController
 @RequestMapping("/ghostwork/api")
@@ -177,6 +185,103 @@ public class GhostWorkDashboardController {
         );
     }
 
+    @GetMapping("/schedules")
+    public SchedulePage schedules(
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", required = false) Integer size,
+            @RequestParam(name = "state", defaultValue = "") String state
+    ) {
+        int pageSize = validatePage(page, size);
+        Set<ScheduleState> states = enumFilter(
+                state,
+                ScheduleState.class,
+                "schedule state"
+        );
+        long total = ghostWork.scheduleCount(states);
+        int totalPages = total == 0
+                ? 0
+                : (int) ((total + pageSize - 1) / pageSize);
+        return new SchedulePage(
+                Instant.now(),
+                new PageInfo(page, pageSize, total, totalPages),
+                ghostWork.schedules(new ScheduleQuery(
+                        states,
+                        Math.multiplyExact(page, pageSize),
+                        pageSize
+                ))
+        );
+    }
+
+    @GetMapping("/schedules/{scheduleId}/executions")
+    public ScheduleExecutionPage scheduleExecutions(
+            @PathVariable String scheduleId,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", required = false) Integer size,
+            @RequestParam(name = "state", defaultValue = "") String state
+    ) {
+        int pageSize = validatePage(page, size);
+        ScheduleId id = new ScheduleId(UUID.fromString(scheduleId));
+        Set<ScheduleExecutionState> states = enumFilter(
+                state,
+                ScheduleExecutionState.class,
+                "execution state"
+        );
+        long total = ghostWork.scheduleExecutionCount(id, states);
+        int totalPages = total == 0
+                ? 0
+                : (int) ((total + pageSize - 1) / pageSize);
+        return new ScheduleExecutionPage(
+                Instant.now(),
+                ghostWork.schedule(id),
+                new PageInfo(page, pageSize, total, totalPages),
+                ghostWork.scheduleExecutions(
+                        id,
+                        new ScheduleExecutionQuery(
+                                states,
+                                Math.multiplyExact(page, pageSize),
+                                pageSize
+                        )
+                )
+        );
+    }
+
+    private int validatePage(int page, Integer size) {
+        int pageSize = size == null
+                ? properties.getDefaultPageSize()
+                : size;
+        if (page < 0) {
+            throw new IllegalArgumentException("Page must not be negative");
+        }
+        if (pageSize <= 0 || pageSize > properties.getMaxPageSize()) {
+            throw new IllegalArgumentException(
+                    "Page size must be between 1 and "
+                            + properties.getMaxPageSize()
+            );
+        }
+        return pageSize;
+    }
+
+    private static <E extends Enum<E>> Set<E> enumFilter(
+            String value,
+            Class<E> enumType,
+            String label
+    ) {
+        if (value == null || value.isBlank()) {
+            return Set.of();
+        }
+        try {
+            return Set.of(Enum.valueOf(
+                    enumType,
+                    value.trim().toUpperCase(Locale.ROOT)
+            ));
+        } catch (IllegalArgumentException invalid) {
+            throw new IllegalArgumentException(
+                    "Unsupported " + label + ": " + value,
+                    invalid
+            );
+        }
+    }
+
     private Query validateQuery(
             Long threshold,
             int page,
@@ -284,6 +389,21 @@ public class GhostWorkDashboardController {
             PageInfo page,
             List<OperationRow> operations,
             List<TaskRow> tasks
+    ) {
+    }
+
+    public record SchedulePage(
+            Instant generatedAt,
+            PageInfo page,
+            List<ScheduleView> schedules
+    ) {
+    }
+
+    public record ScheduleExecutionPage(
+            Instant generatedAt,
+            ScheduleView schedule,
+            PageInfo page,
+            List<ScheduleExecutionView> executions
     ) {
     }
 

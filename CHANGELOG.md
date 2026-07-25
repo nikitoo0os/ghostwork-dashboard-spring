@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0
+
+- Added a dedicated Schedules dashboard view.
+- Added server-side paginated schedule and execution endpoints.
+- Added per-schedule aggregates and late, overlap, long-running, operation, and
+  root-task execution details.
+- Preserved the existing operation report and live execution tree contracts.
+
 ## 0.7.0
 
 - Added operation and task cancellation lifecycle diagnostics.

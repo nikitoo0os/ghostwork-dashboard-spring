@@ -28,7 +28,12 @@
         </div>
     </header>
 
-    <section class="metrics" aria-label="Runtime metrics">
+    <nav class="view-tabs" aria-label="Dashboard views">
+        <button id="operationsTab" class="active" type="button">Operations</button>
+        <button id="schedulesTab" type="button">Schedules</button>
+    </nav>
+
+    <section id="operationMetrics" class="metrics" aria-label="Runtime metrics">
         <div class="metric">
             <span>Operations</span>
             <strong id="operationsTotal">0</strong>
@@ -51,7 +56,7 @@
         </div>
     </section>
 
-    <section class="controls" aria-label="Report filters">
+    <section id="operationControls" class="controls" aria-label="Report filters">
         <label class="field search-field">
             <span>Search</span>
             <input id="filterInput" type="search" placeholder="Operation or task name">
@@ -91,14 +96,14 @@
         </label>
     </section>
 
-    <section class="status-strip" aria-live="polite">
+    <section id="operationStatus" class="status-strip" aria-live="polite">
         <span class="live-dot" aria-hidden="true"></span>
         <span id="lastUpdated">Waiting for data</span>
         <span id="resultCount"></span>
         <span id="errorBox" class="error"></span>
     </section>
 
-    <section class="workspace">
+    <section id="operationWorkspace" class="workspace">
         <section class="operations-panel">
             <div class="section-heading">
                 <div>
@@ -143,6 +148,48 @@
                 Select an operation to inspect its tasks.
             </div>
         </section>
+    </section>
+
+    <section id="scheduleView" class="schedule-view" hidden>
+        <div class="schedule-toolbar">
+            <div>
+                <p>Recurring and delayed work</p>
+                <h2>Schedules</h2>
+            </div>
+            <label class="field">
+                <span>Schedule state</span>
+                <select id="scheduleStateFilter">
+                    <option value="">All states</option>
+                    <option value="ACTIVE">Active</option>
+                    <option value="COMPLETED">Completed</option>
+                    <option value="FAILED">Failed</option>
+                    <option value="CANCELLED">Cancelled</option>
+                </select>
+            </label>
+        </div>
+        <div class="schedule-workspace">
+            <section class="operations-panel">
+                <div id="scheduleList" class="operation-list"></div>
+                <nav class="pagination" aria-label="Schedules pagination">
+                    <button id="previousSchedulePage" type="button">Previous</button>
+                    <span id="schedulePageLabel">Page 0 of 0</span>
+                    <button id="nextSchedulePage" type="button">Next</button>
+                </nav>
+            </section>
+            <section class="tree-panel">
+                <div class="section-heading">
+                    <div>
+                        <p>Selected schedule</p>
+                        <h2 id="scheduleTitle">Execution history</h2>
+                    </div>
+                    <span id="scheduleState" class="state-chip state-muted">No selection</span>
+                </div>
+                <div id="scheduleSummary" class="schedule-summary"></div>
+                <div id="executionList" class="execution-list">
+                    Select a schedule to inspect its executions.
+                </div>
+            </section>
+        </div>
     </section>
 </main>
 

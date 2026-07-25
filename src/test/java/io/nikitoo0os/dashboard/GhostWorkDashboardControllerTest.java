@@ -12,6 +12,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ScheduledExecutorService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -57,6 +58,46 @@ class GhostWorkDashboardControllerTest {
                     assertThat(operation.tasks().getFirst().operationId())
                             .isEqualTo(operation.id());
                 });
+    }
+
+    @Test
+    void shouldPageSchedulesAndTheirExecutions() throws Exception {
+        ScheduledExecutorService scheduledDelegate =
+                Executors.newSingleThreadScheduledExecutor();
+        try {
+            ghostWork.decorateScheduler(scheduledDelegate)
+                    .schedule(
+                            () -> "done",
+                            0,
+                            TimeUnit.MILLISECONDS
+                    )
+                    .get(1, TimeUnit.SECONDS);
+
+            var schedules = controller.schedules(0, 10, "COMPLETED");
+            assertThat(schedules.page().totalElements()).isEqualTo(1);
+            assertThat(schedules.schedules()).singleElement()
+                    .satisfies(schedule -> {
+                        assertThat(schedule.state().name())
+                                .isEqualTo("COMPLETED");
+                        var executions = controller.scheduleExecutions(
+                                schedule.id().toString(),
+                                0,
+                                10,
+                                ""
+                        );
+                        assertThat(executions.schedule().id())
+                                .isEqualTo(schedule.id());
+                        assertThat(executions.executions()).singleElement()
+                                .satisfies(execution -> {
+                                    assertThat(execution.operationId())
+                                            .isNotNull();
+                                    assertThat(execution.rootTaskId())
+                                            .isNotNull();
+                                });
+                    });
+        } finally {
+            scheduledDelegate.shutdownNow();
+        }
     }
 
     @Test
