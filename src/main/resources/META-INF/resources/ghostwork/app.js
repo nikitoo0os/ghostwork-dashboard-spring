@@ -9,6 +9,8 @@ const state = {
     scheduleState: "",
     query: "",
     operationState: "",
+    operationKind: "ALL",
+    includeDashboard: false,
     sort: "startedAt",
     direction: "desc",
     page: 0,
@@ -23,6 +25,8 @@ const elements = {
     thresholdInput: document.querySelector("#thresholdInput"),
     filterInput: document.querySelector("#filterInput"),
     stateFilter: document.querySelector("#stateFilter"),
+    kindFilter: document.querySelector("#kindFilter"),
+    includeDashboardToggle: document.querySelector("#includeDashboardToggle"),
     sortSelect: document.querySelector("#sortSelect"),
     directionSelect: document.querySelector("#directionSelect"),
     pageSizeSelect: document.querySelector("#pageSizeSelect"),
@@ -81,6 +85,14 @@ elements.refreshButton.addEventListener("click", refresh);
 elements.thresholdInput.addEventListener("change", resetAndRefresh);
 elements.stateFilter.addEventListener("change", (event) => {
     state.operationState = event.target.value;
+    resetAndRefresh();
+});
+elements.kindFilter.addEventListener("change", (event) => {
+    state.operationKind = event.target.value;
+    resetAndRefresh();
+});
+elements.includeDashboardToggle.addEventListener("change", (event) => {
+    state.includeDashboard = event.target.checked;
     resetAndRefresh();
 });
 elements.sortSelect.addEventListener("change", (event) => {
@@ -160,6 +172,8 @@ async function refresh() {
         size: String(state.size),
         query: state.query,
         state: state.operationState,
+        kind: state.operationKind,
+        includeDashboard: String(state.includeDashboard),
         sort: state.sort,
         direction: state.direction
     });

@@ -74,6 +74,15 @@
             </select>
         </label>
         <label class="field">
+            <span>Operation kind</span>
+            <select id="kindFilter">
+                <option value="ALL">All kinds</option>
+                <option value="BUSINESS">Business</option>
+                <option value="HTTP">HTTP requests</option>
+                <option value="IMPLICIT">Implicit</option>
+            </select>
+        </label>
+        <label class="field">
             <span>Sort by</span>
             <select id="sortSelect">
                 <option value="startedAt">Started</option>
@@ -93,6 +102,11 @@
         <label class="field threshold-field">
             <span>Stuck after, seconds</span>
             <input id="thresholdInput" type="number" min="1" value="60">
+        </label>
+        <label class="filter-toggle">
+            <input id="includeDashboardToggle" type="checkbox">
+            <span aria-hidden="true"></span>
+            Show dashboard requests
         </label>
     </section>
 

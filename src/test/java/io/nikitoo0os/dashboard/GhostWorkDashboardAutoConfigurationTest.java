@@ -175,7 +175,9 @@ class GhostWorkDashboardAutoConfigurationTest {
 
                     mockMvc.perform(get("/ghostwork/index.html"))
                             .andExpect(status().isOk())
-                            .andExpect(content().string(org.hamcrest.Matchers.containsString("Live execution tree")));
+                            .andExpect(content().string(org.hamcrest.Matchers.containsString("Live execution tree")))
+                            .andExpect(content().string(org.hamcrest.Matchers.containsString("Operation kind")))
+                            .andExpect(content().string(org.hamcrest.Matchers.containsString("Show dashboard requests")));
                 });
     }
 

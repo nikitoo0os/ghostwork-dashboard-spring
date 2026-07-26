@@ -26,6 +26,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import io.nikitoo0os.scheduling.ScheduleExecutionQuery;
 import io.nikitoo0os.scheduling.ScheduleExecutionState;
@@ -54,6 +55,15 @@ public class GhostWorkDashboardController {
             "state",
             "tasks"
     );
+    private static final Pattern HTTP_OPERATION_NAME = Pattern.compile(
+            "^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|TRACE|CONNECT)\\s+\\S+.*",
+            Pattern.CASE_INSENSITIVE
+    );
+    private static final Pattern DASHBOARD_OPERATION_NAME = Pattern.compile(
+            "^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|TRACE|CONNECT)"
+                    + "\\s+/ghostwork(?:/|$).*",
+            Pattern.CASE_INSENSITIVE
+    );
 
     private final GhostWork ghostWork;
     private final GhostWorkDashboardProperties properties;
@@ -81,7 +91,11 @@ public class GhostWorkDashboardController {
             @RequestParam(name = "sort", defaultValue = "startedAt")
             String sort,
             @RequestParam(name = "direction", defaultValue = "desc")
-            String direction
+            String direction,
+            @RequestParam(name = "kind", defaultValue = "ALL")
+            String kind,
+            @RequestParam(name = "includeDashboard", defaultValue = "true")
+            boolean includeDashboard
     ) {
         Query request = validateQuery(
                 stuckThresholdSeconds,
@@ -90,7 +104,9 @@ public class GhostWorkDashboardController {
                 query,
                 state,
                 sort,
-                direction
+                direction,
+                kind,
+                includeDashboard
         );
         Instant generatedAt = Instant.now();
         GhostWorkReport report = ghostWork.report(
@@ -289,7 +305,9 @@ public class GhostWorkDashboardController {
             String query,
             String state,
             String sort,
-            String direction
+            String direction,
+            String kind,
+            boolean includeDashboard
     ) {
         long thresholdSeconds = threshold == null
                 ? properties.getDefaultStuckThresholdSeconds()
@@ -306,6 +324,7 @@ public class GhostWorkDashboardController {
         String normalizedDirection = direction == null
                 ? "desc"
                 : direction.trim().toLowerCase(Locale.ROOT);
+        OperationKind operationKind = parseOperationKind(kind);
 
         if (thresholdSeconds <= 0) {
             throw new IllegalArgumentException("Stuck threshold must be positive");
@@ -335,12 +354,20 @@ public class GhostWorkDashboardController {
                 query == null ? "" : query.trim().toLowerCase(Locale.ROOT),
                 normalizedState,
                 normalizedSort,
-                normalizedDirection
+                normalizedDirection,
+                operationKind,
+                includeDashboard
         );
     }
 
     private static boolean matches(OperationRow operation, Query query) {
         if (!query.state().isEmpty() && !operation.state().equals(query.state())) {
+            return false;
+        }
+        if (!query.includeDashboard() && isDashboardOperation(operation)) {
+            return false;
+        }
+        if (!matchesKind(operation, query.kind())) {
             return false;
         }
         if (query.query().isEmpty()) {
@@ -353,6 +380,47 @@ public class GhostWorkDashboardController {
                 .anyMatch(task -> task.name()
                         .toLowerCase(Locale.ROOT)
                         .contains(query.query()));
+    }
+
+    private static OperationKind parseOperationKind(String kind) {
+        String normalized = kind == null || kind.isBlank()
+                ? OperationKind.ALL.name()
+                : kind.trim().toUpperCase(Locale.ROOT);
+        try {
+            return OperationKind.valueOf(normalized);
+        } catch (IllegalArgumentException invalid) {
+            throw new IllegalArgumentException(
+                    "Unsupported operation kind: " + kind,
+                    invalid
+            );
+        }
+    }
+
+    private static boolean matchesKind(
+            OperationRow operation,
+            OperationKind kind
+    ) {
+        boolean http = isHttpOperation(operation);
+        boolean implicit = isImplicitOperation(operation);
+        return switch (kind) {
+            case ALL -> true;
+            case BUSINESS -> !http && !implicit;
+            case HTTP -> http;
+            case IMPLICIT -> implicit;
+        };
+    }
+
+    private static boolean isHttpOperation(OperationRow operation) {
+        return HTTP_OPERATION_NAME.matcher(operation.name()).matches();
+    }
+
+    private static boolean isDashboardOperation(OperationRow operation) {
+        return DASHBOARD_OPERATION_NAME.matcher(operation.name()).matches();
+    }
+
+    private static boolean isImplicitOperation(OperationRow operation) {
+        return operation.name()
+                .regionMatches(true, 0, "Implicit:", 0, "Implicit:".length());
     }
 
     private static Comparator<OperationRow> operationComparator(Query query) {
@@ -627,8 +695,17 @@ public class GhostWorkDashboardController {
             String query,
             String state,
             String sort,
-            String direction
+            String direction,
+            OperationKind kind,
+            boolean includeDashboard
     ) {
+    }
+
+    private enum OperationKind {
+        ALL,
+        BUSINESS,
+        HTTP,
+        IMPLICIT
     }
 
     private static int countTaskState(List<TaskRow> tasks, String state) {

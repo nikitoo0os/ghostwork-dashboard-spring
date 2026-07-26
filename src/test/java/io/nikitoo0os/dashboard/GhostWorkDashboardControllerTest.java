@@ -123,6 +123,57 @@ class GhostWorkDashboardControllerTest {
     }
 
     @Test
+    void shouldExcludeDashboardRequestsBeforePagination() throws Exception {
+        createCompletedOperation(
+                "GET /ghostwork/api/report",
+                "Render dashboard report"
+        );
+        createCompletedOperation("Import products", "Fetch marketplace page");
+
+        GhostWorkDashboardController.DashboardReport report =
+                controller.report(
+                        60L,
+                        0,
+                        1,
+                        "",
+                        "",
+                        "startedAt",
+                        "desc",
+                        "ALL",
+                        false
+                );
+
+        assertThat(report.page().totalElements()).isEqualTo(1);
+        assertThat(report.operations()).singleElement()
+                .extracting(GhostWorkDashboardController.OperationRow::name)
+                .isEqualTo("Import products");
+    }
+
+    @Test
+    void shouldFilterOperationsByKind() throws Exception {
+        createCompletedOperation("Import products", "Store products");
+        createCompletedOperation("GET /products", "Load products");
+        createCompletedOperation("Implicit:refresh cache", "Refresh cache");
+
+        GhostWorkDashboardController.DashboardReport business =
+                reportByKind("BUSINESS");
+        GhostWorkDashboardController.DashboardReport http =
+                reportByKind("HTTP");
+        GhostWorkDashboardController.DashboardReport implicit =
+                reportByKind("IMPLICIT");
+
+        assertThat(business.operations())
+                .extracting(GhostWorkDashboardController.OperationRow::name)
+                .containsExactly("Import products");
+        assertThat(http.operations())
+                .extracting(GhostWorkDashboardController.OperationRow::name)
+                .containsExactly("GET /products");
+        assertThat(implicit.operations())
+                .extracting(GhostWorkDashboardController.OperationRow::name)
+                .containsExactly("Implicit:refresh cache");
+    }
+
+    @Test
     void shouldReturnEmptyPageForPageNumberBeyondAvailableData()
             throws Exception {
         createCompletedOperation("Marketplace sync", "Fetch prices");
@@ -288,7 +339,25 @@ class GhostWorkDashboardControllerTest {
                 query,
                 state,
                 sort,
-                direction
+                direction,
+                "ALL",
+                true
+        );
+    }
+
+    private GhostWorkDashboardController.DashboardReport reportByKind(
+            String kind
+    ) {
+        return controller.report(
+                60L,
+                0,
+                25,
+                "",
+                "",
+                "name",
+                "asc",
+                kind,
+                true
         );
     }
 
