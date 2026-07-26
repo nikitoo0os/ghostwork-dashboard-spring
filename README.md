@@ -24,13 +24,15 @@ The dashboard provides:
 - server-side search, sorting, filtering, and pagination;
 - a separate Schedules view with per-run timing, state, late, overlap, and
   long-running diagnostics;
+- bounded SSE updates with heartbeat and polling fallback;
+- an Observability view for deduplicated alerts and optional Micrometer meters;
 - automatic refresh without loading every stored operation into the page.
 
 ## Requirements
 
 - Java 21 or newer
 - Spring Boot 3.4.x
-- GhostWork 0.8.x
+- GhostWork 0.9.x
 - Spring MVC application (WebFlux is not supported)
 
 ## Installation
@@ -39,7 +41,7 @@ The dashboard provides:
 <dependency>
     <groupId>io.github.nikitoo0os</groupId>
     <artifactId>ghostwork-dashboard-spring</artifactId>
-    <version>0.8.0</version>
+    <version>0.9.0</version>
 </dependency>
 ```
 
@@ -58,17 +60,26 @@ Enable the dashboard:
 ghostwork:
   dashboard:
     enabled: true
+    live:
+      enabled: true
+      max-clients: 20
+      client-buffer-size: 128
+      heartbeat-millis: 15000
 ```
 
 Then open `http://localhost:8080/ghostwork/`.
 
 ## HTTP Request Operations
 
-Add `ghostwork-spring-webmvc:0.8.0` to turn each Spring MVC request into an
+Add `ghostwork-spring-webmvc:0.9.0` to turn each Spring MVC request into an
 operation automatically. No controller annotation or manual wrapper is
 required. The dashboard then shows the normalized route, response status,
 request identifiers, async lifecycle, child tasks, timeline, and tasks that
 outlived the response.
+
+The Operations view supports server-side filtering by state and operation kind
+(`BUSINESS`, `HTTP`, or `IMPLICIT`). Dashboard-generated HTTP operations are
+hidden by default to prevent diagnostics traffic from obscuring business work.
 
 ## Tracking Tasks
 
@@ -186,7 +197,7 @@ active tasks are retained.
 
 ## Migration From 0.7
 
-Existing report parameters and JSON fields remain available. Version 0.8 adds
+Existing report parameters and JSON fields remain available. Version 0.9 adds
 new schedule endpoints and a separate Schedules view without changing the
 operation report contract.
 

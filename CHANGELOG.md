@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0
+
+- Added server-side operation kind filtering and dashboard-traffic exclusion.
+- Added bounded SSE lifecycle updates with heartbeat, client limits, dropped
+  event accounting, disconnect cleanup, and polling fallback.
+- Added deduplicated bounded alerts and an optional Micrometer summary.
+- Added the Observability dashboard view while preserving keyed execution-tree
+  reconciliation and server-side pagination.
+
 ## 0.8.0
 
 - Added a dedicated Schedules dashboard view.
