@@ -1,6 +1,10 @@
 package io.nikitoo0os.dashboard;
 
 import io.nikitoo0os.GhostWork;
+import io.nikitoo0os.observability.AlertRegistry;
+import io.nikitoo0os.observability.LifecycleAlertEngine;
+import org.springframework.beans.factory.ObjectProvider;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -27,6 +31,57 @@ public class GhostWorkDashboardAutoConfiguration implements WebMvcConfigurer {
             GhostWorkDashboardProperties properties
     ) {
         return new GhostWorkDashboardController(ghostWork, properties);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    AlertRegistry ghostWorkDashboardAlertRegistry() {
+        return new AlertRegistry(500);
+    }
+
+    @Bean(destroyMethod = "close")
+    @ConditionalOnMissingBean
+    LifecycleAlertEngine ghostWorkDashboardAlertEngine(
+            GhostWork ghostWork,
+            AlertRegistry alerts
+    ) {
+        return new LifecycleAlertEngine(ghostWork, alerts);
+    }
+
+    @Bean(destroyMethod = "close")
+    @ConditionalOnMissingBean
+    @ConditionalOnProperty(
+            prefix = "ghostwork.dashboard.live",
+            name = "enabled",
+            havingValue = "true",
+            matchIfMissing = true
+    )
+    GhostWorkLiveEventStream ghostWorkLiveEventStream(
+            GhostWork ghostWork,
+            GhostWorkDashboardProperties properties
+    ) {
+        GhostWorkDashboardProperties.Live live = properties.getLive();
+        return new GhostWorkLiveEventStream(
+                ghostWork,
+                live.getMaxClients(),
+                live.getClientBufferSize(),
+                live.getHeartbeatMillis()
+        );
+    }
+
+    @Bean
+    @ConditionalOnBean(GhostWorkLiveEventStream.class)
+    @ConditionalOnMissingBean
+    GhostWorkObservabilityController ghostWorkObservabilityController(
+            AlertRegistry alerts,
+            GhostWorkLiveEventStream liveEvents,
+            ObjectProvider<MeterRegistry> meterRegistry
+    ) {
+        return new GhostWorkObservabilityController(
+                alerts,
+                liveEvents,
+                meterRegistry
+        );
     }
 
     @Override

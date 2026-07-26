@@ -22,6 +22,7 @@ public class GhostWorkDashboardProperties {
 
     @Min(500)
     private long refreshIntervalMillis = 2000;
+    private final Live live = new Live();
 
     @Min(1)
     private long slowTaskThresholdSeconds = 10;
@@ -67,6 +68,58 @@ public class GhostWorkDashboardProperties {
 
     public void setRefreshIntervalMillis(long refreshIntervalMillis) {
         this.refreshIntervalMillis = refreshIntervalMillis;
+    }
+
+    public Live getLive() {
+        return live;
+    }
+
+    public static class Live {
+        private boolean enabled = true;
+        private int maxClients = 20;
+        private int clientBufferSize = 128;
+        private long heartbeatMillis = 15_000;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public int getMaxClients() {
+            return maxClients;
+        }
+
+        public void setMaxClients(int maxClients) {
+            if (maxClients < 1 || maxClients > 1000) {
+                throw new IllegalArgumentException("Live max clients must be between 1 and 1000");
+            }
+            this.maxClients = maxClients;
+        }
+
+        public int getClientBufferSize() {
+            return clientBufferSize;
+        }
+
+        public void setClientBufferSize(int clientBufferSize) {
+            if (clientBufferSize < 1 || clientBufferSize > 10_000) {
+                throw new IllegalArgumentException("Live client buffer must be between 1 and 10000");
+            }
+            this.clientBufferSize = clientBufferSize;
+        }
+
+        public long getHeartbeatMillis() {
+            return heartbeatMillis;
+        }
+
+        public void setHeartbeatMillis(long heartbeatMillis) {
+            if (heartbeatMillis < 1000) {
+                throw new IllegalArgumentException("Live heartbeat must be at least 1000ms");
+            }
+            this.heartbeatMillis = heartbeatMillis;
+        }
     }
 
     public long getSlowTaskThresholdSeconds() {

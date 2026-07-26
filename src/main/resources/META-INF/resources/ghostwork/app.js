@@ -2,6 +2,8 @@ const state = {
     report: null,
     scheduleReport: null,
     scheduleExecutions: null,
+    metrics: null,
+    alerts: [],
     selectedOperationId: null,
     selectedScheduleId: null,
     activeView: "operations",
@@ -17,6 +19,8 @@ const state = {
     size: 25,
     live: true,
     timer: null,
+    eventSource: null,
+    eventRefreshTimer: null,
     request: null,
     tooltipTaskId: null
 };
@@ -65,6 +69,7 @@ const elements = {
 Object.assign(elements, {
     operationsTab: document.querySelector("#operationsTab"),
     schedulesTab: document.querySelector("#schedulesTab"),
+    observabilityTab: document.querySelector("#observabilityTab"),
     operationMetrics: document.querySelector("#operationMetrics"),
     operationControls: document.querySelector("#operationControls"),
     operationStatus: document.querySelector("#operationStatus"),
@@ -78,7 +83,10 @@ Object.assign(elements, {
     scheduleTitle: document.querySelector("#scheduleTitle"),
     scheduleState: document.querySelector("#scheduleState"),
     scheduleSummary: document.querySelector("#scheduleSummary"),
-    executionList: document.querySelector("#executionList")
+    executionList: document.querySelector("#executionList"),
+    observabilityView: document.querySelector("#observabilityView"),
+    runtimeMetrics: document.querySelector("#runtimeMetrics"),
+    alertList: document.querySelector("#alertList")
 });
 
 elements.refreshButton.addEventListener("click", refresh);
@@ -125,6 +133,7 @@ elements.nextPage.addEventListener("click", () => {
 });
 elements.operationsTab.addEventListener("click", () => switchView("operations"));
 elements.schedulesTab.addEventListener("click", () => switchView("schedules"));
+elements.observabilityTab.addEventListener("click", () => switchView("observability"));
 elements.scheduleStateFilter.addEventListener("change", (event) => {
     state.scheduleState = event.target.value;
     state.schedulePage = 0;
@@ -190,9 +199,11 @@ async function refresh() {
             cache: "no-store",
             signal: state.request.signal
         };
-        const [response, scheduleResponse] = await Promise.all([
+        const [response, scheduleResponse, metricsResponse, alertsResponse] = await Promise.all([
             fetch(`./api/report?${params}`, requestOptions),
-            fetch(`./api/schedules?${scheduleParams}`, requestOptions)
+            fetch(`./api/schedules?${scheduleParams}`, requestOptions),
+            fetch("./api/metrics", requestOptions).catch(() => null),
+            fetch("./api/alerts?limit=100", requestOptions).catch(() => null)
         ]);
         if (!response.ok || !scheduleResponse.ok) {
             throw new Error(
@@ -202,6 +213,8 @@ async function refresh() {
 
         state.report = await response.json();
         state.scheduleReport = await scheduleResponse.json();
+        state.metrics = metricsResponse?.ok ? await metricsResponse.json() : null;
+        state.alerts = alertsResponse?.ok ? await alertsResponse.json() : [];
         state.page = state.report.page.number;
         state.schedulePage = state.scheduleReport.page.number;
         ensureSelection();
@@ -224,10 +237,45 @@ async function refresh() {
 function scheduleRefresh() {
     window.clearTimeout(state.timer);
     if (!state.live) {
+        disconnectLiveStream();
         return;
+    }
+    if ("EventSource" in window) {
+        connectLiveStream();
+        if (state.eventSource) {
+            return;
+        }
     }
     const interval = state.report?.refreshIntervalMillis || 2000;
     state.timer = window.setTimeout(refresh, interval);
+}
+
+function connectLiveStream() {
+    if (state.eventSource) {
+        return;
+    }
+    const source = new EventSource("./api/events");
+    state.eventSource = source;
+    source.addEventListener("lifecycle", () => {
+        window.clearTimeout(state.eventRefreshTimer);
+        state.eventRefreshTimer = window.setTimeout(refresh, 180);
+    });
+    source.onerror = () => {
+        source.close();
+        if (state.eventSource === source) {
+            state.eventSource = null;
+        }
+        const interval = state.report?.refreshIntervalMillis || 2000;
+        state.timer = window.setTimeout(refresh, interval);
+    };
+}
+
+function disconnectLiveStream() {
+    window.clearTimeout(state.eventRefreshTimer);
+    if (state.eventSource) {
+        state.eventSource.close();
+        state.eventSource = null;
+    }
 }
 
 function render() {
@@ -237,18 +285,49 @@ function render() {
     renderTree();
     renderSchedules();
     renderScheduleDetails();
+    renderObservability();
 }
 
 function switchView(view) {
     state.activeView = view;
     const schedules = view === "schedules";
-    elements.operationsTab.classList.toggle("active", !schedules);
+    const observability = view === "observability";
+    const operations = !schedules && !observability;
+    elements.operationsTab.classList.toggle("active", operations);
     elements.schedulesTab.classList.toggle("active", schedules);
-    elements.operationMetrics.hidden = schedules;
-    elements.operationControls.hidden = schedules;
-    elements.operationStatus.hidden = schedules;
-    elements.operationWorkspace.hidden = schedules;
+    elements.observabilityTab.classList.toggle("active", observability);
+    elements.operationMetrics.hidden = !operations;
+    elements.operationControls.hidden = !operations;
+    elements.operationStatus.hidden = !operations;
+    elements.operationWorkspace.hidden = !operations;
     elements.scheduleView.hidden = !schedules;
+    elements.observabilityView.hidden = !observability;
+}
+
+function renderObservability() {
+    const metrics = state.metrics;
+    if (!metrics?.available) {
+        elements.runtimeMetrics.innerHTML =
+            `<div class="empty-state">Micrometer is not available. Live clients: ${
+                formatCount(metrics?.liveClients || 0)
+            }.</div>`;
+    } else {
+        elements.runtimeMetrics.innerHTML = metrics.meters.map((meter) => `
+            <div class="diagnostic-row">
+                <strong>${escapeHtml(meter.name)}</strong>
+                <span>${formatCount(meter.value)}</span>
+            </div>
+        `).join("") || `<div class="empty-state">No GhostWork meters yet.</div>`;
+    }
+    elements.alertList.innerHTML = state.alerts.map((alert) => `
+        <div class="alert-row severity-${escapeHtml(alert.severity)}">
+            <div>
+                <strong>${escapeHtml(alert.summary)}</strong>
+                <span>${escapeHtml(alert.type)} · ${escapeHtml(alert.state)}</span>
+            </div>
+            <span>${formatCount(alert.occurrences)}×</span>
+        </div>
+    `).join("") || `<div class="empty-state">No active diagnostics.</div>`;
 }
 
 function ensureScheduleSelection() {

@@ -39,7 +39,9 @@ class GhostWorkDashboardAutoConfigurationTest {
                 .withUserConfiguration(GhostWorkTestConfiguration.class)
                 .withPropertyValues("ghostwork.dashboard.enabled=true")
                 .run(context -> assertThat(context)
-                        .hasSingleBean(GhostWorkDashboardController.class));
+                        .hasSingleBean(GhostWorkDashboardController.class)
+                        .hasSingleBean(GhostWorkLiveEventStream.class)
+                        .hasSingleBean(GhostWorkObservabilityController.class));
     }
 
     @Test
@@ -78,7 +80,10 @@ class GhostWorkDashboardAutoConfigurationTest {
                         "ghostwork.dashboard.max-page-size=75",
                         "ghostwork.dashboard.refresh-interval-millis=1500",
                         "ghostwork.dashboard.slow-task-threshold-seconds=5",
-                        "ghostwork.dashboard.critical-task-threshold-seconds=30"
+                        "ghostwork.dashboard.critical-task-threshold-seconds=30",
+                        "ghostwork.dashboard.live.max-clients=7",
+                        "ghostwork.dashboard.live.client-buffer-size=32",
+                        "ghostwork.dashboard.live.heartbeat-millis=5000"
                 )
                 .run(context -> {
                     GhostWorkDashboardProperties properties =
@@ -90,7 +95,23 @@ class GhostWorkDashboardAutoConfigurationTest {
                     assertThat(properties.getRefreshIntervalMillis()).isEqualTo(1500);
                     assertThat(properties.getSlowTaskThresholdSeconds()).isEqualTo(5);
                     assertThat(properties.getCriticalTaskThresholdSeconds()).isEqualTo(30);
+                    assertThat(properties.getLive().getMaxClients()).isEqualTo(7);
+                    assertThat(properties.getLive().getClientBufferSize()).isEqualTo(32);
+                    assertThat(properties.getLive().getHeartbeatMillis()).isEqualTo(5000);
                 });
+    }
+
+    @Test
+    void shouldDisableLiveStreamIndependently() {
+        contextRunner
+                .withUserConfiguration(GhostWorkTestConfiguration.class)
+                .withPropertyValues(
+                        "ghostwork.dashboard.enabled=true",
+                        "ghostwork.dashboard.live.enabled=false"
+                )
+                .run(context -> assertThat(context)
+                        .doesNotHaveBean(GhostWorkLiveEventStream.class)
+                        .doesNotHaveBean(GhostWorkObservabilityController.class));
     }
 
     @Test
@@ -178,6 +199,27 @@ class GhostWorkDashboardAutoConfigurationTest {
                             .andExpect(content().string(org.hamcrest.Matchers.containsString("Live execution tree")))
                             .andExpect(content().string(org.hamcrest.Matchers.containsString("Operation kind")))
                             .andExpect(content().string(org.hamcrest.Matchers.containsString("Show dashboard requests")));
+                });
+    }
+
+    @Test
+    void shouldExposeBoundedAlertsAndOptionalMetrics() {
+        contextRunner
+                .withUserConfiguration(GhostWorkTestConfiguration.class)
+                .withPropertyValues("ghostwork.dashboard.enabled=true")
+                .run(context -> {
+                    MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(context)
+                            .build();
+
+                    mockMvc.perform(get("/ghostwork/api/alerts").param("limit", "10"))
+                            .andExpect(status().isOk())
+                            .andExpect(content().json("[]"));
+                    mockMvc.perform(get("/ghostwork/api/metrics"))
+                            .andExpect(status().isOk())
+                            .andExpect(jsonPath("$.available").value(false))
+                            .andExpect(jsonPath("$.liveClients").value(0));
+                    mockMvc.perform(get("/ghostwork/api/alerts").param("limit", "501"))
+                            .andExpect(status().isBadRequest());
                 });
     }
 

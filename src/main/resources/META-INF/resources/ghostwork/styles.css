@@ -177,6 +177,53 @@ h2 {
     min-height: 640px;
 }
 
+.observability-view {
+    min-height: 520px;
+}
+
+.observability-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.diagnostic-list {
+    display: grid;
+    align-content: start;
+    min-height: 320px;
+}
+
+.diagnostic-row,
+.alert-row {
+    display: flex;
+    min-height: 56px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+}
+
+.alert-row {
+    border-left: 4px solid var(--amber);
+}
+
+.alert-row.severity-CRITICAL {
+    border-left-color: var(--red);
+}
+
+.alert-row > div {
+    display: grid;
+    min-width: 0;
+    gap: 4px;
+}
+
+.alert-row span,
+.diagnostic-row span {
+    color: var(--muted);
+    font-size: 12px;
+}
+
 .schedule-toolbar,
 .schedule-workspace,
 .schedule-summary,
@@ -282,6 +329,10 @@ h2 {
 
     .schedule-summary {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .observability-grid {
+        grid-template-columns: 1fr;
     }
 }
 

@@ -31,6 +31,7 @@
     <nav class="view-tabs" aria-label="Dashboard views">
         <button id="operationsTab" class="active" type="button">Operations</button>
         <button id="schedulesTab" type="button">Schedules</button>
+        <button id="observabilityTab" type="button">Observability</button>
     </nav>
 
     <section id="operationMetrics" class="metrics" aria-label="Runtime metrics">
@@ -202,6 +203,29 @@
                 <div id="executionList" class="execution-list">
                     Select a schedule to inspect its executions.
                 </div>
+            </section>
+        </div>
+    </section>
+
+    <section id="observabilityView" class="observability-view" hidden>
+        <div class="observability-grid">
+            <section class="operations-panel">
+                <div class="section-heading">
+                    <div>
+                        <p>Runtime signals</p>
+                        <h2>Metrics</h2>
+                    </div>
+                </div>
+                <div id="runtimeMetrics" class="diagnostic-list"></div>
+            </section>
+            <section class="operations-panel">
+                <div class="section-heading">
+                    <div>
+                        <p>Deduplicated diagnostics</p>
+                        <h2>Alerts</h2>
+                    </div>
+                </div>
+                <div id="alertList" class="diagnostic-list"></div>
             </section>
         </div>
     </section>
