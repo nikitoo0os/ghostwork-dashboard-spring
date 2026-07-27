@@ -9,6 +9,7 @@ import io.nikitoo0os.TimelineEntry;
 import io.nikitoo0os.TaskView;
 import io.nikitoo0os.TaskDiagnostics;
 import io.nikitoo0os.TaskCancellationView;
+import io.nikitoo0os.TaskExecutionMetadata;
 import io.nikitoo0os.OperationCancellationView;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -619,7 +620,8 @@ public class GhostWorkDashboardController {
             String timing,
             String parentTaskId,
             TaskCancellationView cancellation,
-            String classification
+            String classification,
+            TaskExecutionMetadata executionMetadata
     ) {
         static TaskRow from(
                 TaskView task,
@@ -663,7 +665,10 @@ public class GhostWorkDashboardController {
                             : diagnostics.cancellation(),
                     diagnostics == null
                             ? "NORMAL"
-                            : diagnostics.classification().name()
+                            : diagnostics.classification().name(),
+                    diagnostics == null
+                            ? null
+                            : diagnostics.executionMetadata()
             );
         }
 

@@ -15,7 +15,8 @@ The dashboard provides:
 
 - a live operation-to-task execution tree with nested task hierarchy;
 - HTTP request metadata and operation/task timelines;
-- per-task duration, queue time, state, and diagnostic details;
+- per-task duration, queue time, state, source call trace, executor, worker
+  thread, and diagnostic details;
 - duration colors for normal, slow, and critical tasks;
 - separate stuck-task and ghost-task diagnostics;
 - cancellation cause, policy, Future/interrupt attempts, observation, and
@@ -196,11 +197,11 @@ ScheduledFuture<?> ghostWorkCleanup(
 Completed operations are removed by TTL and count. Operations that still own
 active tasks are retained.
 
-## Migration From 0.7
+## Migration From 0.8
 
 Existing report parameters and JSON fields remain available. Version 0.9 adds
-new schedule endpoints and a separate Schedules view without changing the
-operation report contract.
+schedule endpoints, a separate Schedules view, nested task rendering, and
+task source diagnostics without removing existing operation report fields.
 
 ## License
 

@@ -59,6 +59,10 @@ const elements = {
     tooltipStarted: document.querySelector("#tooltipStarted"),
     tooltipFinished: document.querySelector("#tooltipFinished"),
     tooltipParent: document.querySelector("#tooltipParent"),
+    tooltipCallSite: document.querySelector("#tooltipCallSite"),
+    tooltipExecutor: document.querySelector("#tooltipExecutor"),
+    tooltipThread: document.querySelector("#tooltipThread"),
+    tooltipCallTrace: document.querySelector("#tooltipCallTrace"),
     tooltipCancellation: document.querySelector("#tooltipCancellation"),
     tooltipId: document.querySelector("#tooltipId"),
     tooltipDiagnostic: document.querySelector("#tooltipDiagnostic")
@@ -922,6 +926,13 @@ function updateTooltipContent(task) {
         ? formatInstant(task.finishedAt)
         : "Still running";
     elements.tooltipParent.textContent = task.parentTaskId || "Root task";
+    const metadata = task.executionMetadata;
+    elements.tooltipCallSite.textContent = formatCodeLocation(
+            metadata?.source?.callSite
+    );
+    elements.tooltipExecutor.textContent = formatExecutor(metadata?.executor);
+    elements.tooltipThread.textContent = formatThread(metadata?.thread);
+    renderCallTrace(metadata?.source?.callTrace || []);
     elements.tooltipCancellation.textContent =
         task.cancellation?.cancellationRequested
             ? `${task.cancellation.status} · ${task.cancellation.cancellationCause} · ${task.cancellation.policy}`
@@ -943,6 +954,45 @@ function updateTooltipContent(task) {
                 : task.timing === "SLOW"
                     ? "This task crossed the configured slow duration."
                     : "This task is within the expected duration.";
+}
+
+function renderCallTrace(trace) {
+    elements.tooltipCallTrace.replaceChildren(
+            ...trace.map((location) => {
+                const item = document.createElement("li");
+                item.textContent = formatCodeLocation(location);
+                return item;
+            })
+    );
+    elements.tooltipCallTrace.parentElement.hidden = trace.length === 0;
+}
+
+function formatCodeLocation(location) {
+    if (!location) {
+        return "Unavailable";
+    }
+    const simpleClassName = location.className
+        ? location.className.split(".").at(-1)
+        : "unknown";
+    const source = location.fileName
+        ? `${location.fileName}${location.lineNumber ? `:${location.lineNumber}` : ""}`
+        : "source unavailable";
+    return `${simpleClassName}.${location.methodName} · ${source}`;
+}
+
+function formatExecutor(executor) {
+    if (!executor) {
+        return "Unavailable";
+    }
+    const name = executor.beanName || executor.implementationClass;
+    return `${name} · ${executor.submissionSource}`;
+}
+
+function formatThread(thread) {
+    if (!thread) {
+        return "Not started";
+    }
+    return `${thread.name} #${thread.id}${thread.virtual ? " · virtual" : ""}`;
 }
 
 function positionTooltip(event) {

@@ -101,6 +101,40 @@ class GhostWorkDashboardControllerTest {
     }
 
     @Test
+    void shouldExposeTaskSourceExecutorAndWorkerThreadMetadata()
+            throws Exception {
+        createCompletedOperation("Metadata import", "Map marketplace cards");
+
+        var task = report(
+                0,
+                25,
+                "",
+                "",
+                "startedAt",
+                "desc"
+        ).operations().getFirst().tasks().getFirst();
+
+        assertThat(task.executionMetadata()).isNotNull();
+        assertThat(task.executionMetadata().executor()).isNotNull();
+        assertThat(task.executionMetadata().thread()).isNotNull();
+        assertThat(task.executionMetadata().source()).isNotNull();
+        assertThat(task.executionMetadata().source().callTrace())
+                .isNotEmpty();
+        assertThat(task.executionMetadata().source().callTrace())
+                .anySatisfy(location -> {
+                    assertThat(location.className())
+                            .isEqualTo(getClass().getName());
+                    assertThat(location.methodName())
+                            .isEqualTo("createCompletedOperation");
+                    assertThat(location.fileName())
+                            .isEqualTo(
+                                    "GhostWorkDashboardControllerTest.java"
+                            );
+                    assertThat(location.lineNumber()).isPositive();
+                });
+    }
+
+    @Test
     void shouldPageSchedulesAndTheirExecutions() throws Exception {
         ScheduledExecutorService scheduledDelegate =
                 Executors.newSingleThreadScheduledExecutor();
