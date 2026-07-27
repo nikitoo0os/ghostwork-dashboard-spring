@@ -93,9 +93,7 @@ public class GhostWorkDashboardController {
             @RequestParam(name = "direction", defaultValue = "desc")
             String direction,
             @RequestParam(name = "kind", defaultValue = "ALL")
-            String kind,
-            @RequestParam(name = "includeDashboard", defaultValue = "true")
-            boolean includeDashboard
+            String kind
     ) {
         Query request = validateQuery(
                 stuckThresholdSeconds,
@@ -105,8 +103,7 @@ public class GhostWorkDashboardController {
                 state,
                 sort,
                 direction,
-                kind,
-                includeDashboard
+                kind
         );
         Instant generatedAt = Instant.now();
         GhostWorkReport report = ghostWork.report(
@@ -154,8 +151,11 @@ public class GhostWorkDashboardController {
                         ghostWork.operationDetails(operation.id())
                 ))
                 .toList();
+        List<OperationRow> visibleOperations = allOperations.stream()
+                .filter(operation -> !isDashboardOperation(operation))
+                .toList();
 
-        List<OperationRow> matchingOperations = allOperations.stream()
+        List<OperationRow> matchingOperations = visibleOperations.stream()
                 .filter(operation -> matches(operation, request))
                 .sorted(operationComparator(request))
                 .toList();
@@ -183,12 +183,17 @@ public class GhostWorkDashboardController {
                 properties.getRefreshIntervalMillis(),
                 DashboardThresholds.from(properties),
                 DashboardTotals.from(
-                        allOperations,
-                        report.tasks().size(),
-                        allOperations.stream()
+                        visibleOperations,
+                        visibleOperations.stream()
+                                .mapToInt(OperationRow::taskCount)
+                                .sum(),
+                        visibleOperations.stream()
                                 .mapToInt(OperationRow::ghostTaskCount)
                                 .sum(),
-                        report.stuckTasks().size()
+                        visibleOperations.stream()
+                                .flatMap(operation -> operation.tasks().stream())
+                                .mapToInt(task -> task.stuck() ? 1 : 0)
+                                .sum()
                 ),
                 new PageInfo(
                         request.page(),
@@ -306,8 +311,7 @@ public class GhostWorkDashboardController {
             String state,
             String sort,
             String direction,
-            String kind,
-            boolean includeDashboard
+            String kind
     ) {
         long thresholdSeconds = threshold == null
                 ? properties.getDefaultStuckThresholdSeconds()
@@ -355,16 +359,12 @@ public class GhostWorkDashboardController {
                 normalizedState,
                 normalizedSort,
                 normalizedDirection,
-                operationKind,
-                includeDashboard
+                operationKind
         );
     }
 
     private static boolean matches(OperationRow operation, Query query) {
         if (!query.state().isEmpty() && !operation.state().equals(query.state())) {
-            return false;
-        }
-        if (!query.includeDashboard() && isDashboardOperation(operation)) {
             return false;
         }
         if (!matchesKind(operation, query.kind())) {
@@ -696,8 +696,7 @@ public class GhostWorkDashboardController {
             String state,
             String sort,
             String direction,
-            OperationKind kind,
-            boolean includeDashboard
+            OperationKind kind
     ) {
     }
 

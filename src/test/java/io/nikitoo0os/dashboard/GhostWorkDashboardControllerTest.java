@@ -61,6 +61,46 @@ class GhostWorkDashboardControllerTest {
     }
 
     @Test
+    void shouldExposeNestedTaskRelationship() throws Exception {
+        ghostWork.call("WB Goods Import", () -> {
+            ghostWork.executor()
+                    .submit("Convert and enrich WB cards", () ->
+                            ghostWork.executor()
+                                    .submit(
+                                            "Map WB card fields and attributes",
+                                            () -> {
+                                            }
+                                    )
+                                    .get(1, TimeUnit.SECONDS)
+                    )
+                    .get(1, TimeUnit.SECONDS);
+            return null;
+        });
+
+        var tasks = report(
+                0,
+                25,
+                "",
+                "",
+                "startedAt",
+                "desc"
+        ).operations().getFirst().tasks();
+        var parent = tasks.stream()
+                .filter(task -> task.name().equals("Convert and enrich WB cards"))
+                .findFirst()
+                .orElseThrow();
+        var child = tasks.stream()
+                .filter(task -> task.name().equals(
+                        "Map WB card fields and attributes"
+                ))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(parent.parentTaskId()).isNull();
+        assertThat(child.parentTaskId()).isEqualTo(parent.id());
+    }
+
+    @Test
     void shouldPageSchedulesAndTheirExecutions() throws Exception {
         ScheduledExecutorService scheduledDelegate =
                 Executors.newSingleThreadScheduledExecutor();
@@ -139,10 +179,11 @@ class GhostWorkDashboardControllerTest {
                         "",
                         "startedAt",
                         "desc",
-                        "ALL",
-                        false
+                        "ALL"
                 );
 
+        assertThat(report.totals().operations()).isEqualTo(1);
+        assertThat(report.totals().tasks()).isEqualTo(1);
         assertThat(report.page().totalElements()).isEqualTo(1);
         assertThat(report.operations()).singleElement()
                 .extracting(GhostWorkDashboardController.OperationRow::name)
@@ -340,8 +381,7 @@ class GhostWorkDashboardControllerTest {
                 state,
                 sort,
                 direction,
-                "ALL",
-                true
+                "ALL"
         );
     }
 
@@ -356,8 +396,7 @@ class GhostWorkDashboardControllerTest {
                 "",
                 "name",
                 "asc",
-                kind,
-                true
+                kind
         );
     }
 

@@ -455,25 +455,6 @@ h2 {
     font-weight: 700;
 }
 
-.filter-toggle {
-    display: flex;
-    align-items: center;
-    align-self: end;
-    min-height: 40px;
-    gap: 9px;
-    color: var(--muted);
-    font-size: 12px;
-    font-weight: 700;
-    cursor: pointer;
-}
-
-.filter-toggle input {
-    width: 16px;
-    min-height: 16px;
-    margin: 0;
-    accent-color: var(--blue);
-}
-
 .status-strip {
     min-height: 36px;
     gap: 9px;
@@ -804,6 +785,28 @@ h2 {
 }
 
 .tree-branches::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 23px;
+    left: 0;
+    width: 1px;
+    background: var(--line-strong);
+}
+
+.task-children {
+    position: relative;
+    display: grid;
+    gap: 9px;
+    margin: 9px 0 0 24px;
+    padding-left: 28px;
+}
+
+.task-children[hidden] {
+    display: none;
+}
+
+.task-children::before {
     content: "";
     position: absolute;
     top: 0;
@@ -1158,6 +1161,11 @@ code {
     }
 
     .tree-branches {
+        margin-left: 12px;
+        padding-left: 20px;
+    }
+
+    .task-children {
         margin-left: 12px;
         padding-left: 20px;
     }

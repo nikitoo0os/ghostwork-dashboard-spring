@@ -13,7 +13,7 @@ Boot applications using [GhostWork](https://github.com/nikitoo0os/ghostwork).
 
 The dashboard provides:
 
-- a live operation-to-task execution tree;
+- a live operation-to-task execution tree with nested task hierarchy;
 - HTTP request metadata and operation/task timelines;
 - per-task duration, queue time, state, and diagnostic details;
 - duration colors for normal, slow, and critical tasks;
@@ -26,6 +26,7 @@ The dashboard provides:
   long-running diagnostics;
 - bounded SSE updates with heartbeat and polling fallback;
 - an Observability view for deduplicated alerts and optional Micrometer meters;
+- automatic exclusion of dashboard self-observation traffic;
 - automatic refresh without loading every stored operation into the page.
 
 ## Requirements

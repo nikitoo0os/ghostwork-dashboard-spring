@@ -2,6 +2,10 @@
 
 ## 0.9.0
 
+- Excluded dashboard self-observation traffic from operations, totals, and
+  retention pressure.
+- Rendered `parentTaskId` relationships as a stable nested execution tree
+  without replacing task DOM nodes during live refreshes.
 - Added server-side operation kind filtering and dashboard-traffic exclusion.
 - Added bounded SSE lifecycle updates with heartbeat, client limits, dropped
   event accounting, disconnect cleanup, and polling fallback.

@@ -12,7 +12,6 @@ const state = {
     query: "",
     operationState: "",
     operationKind: "ALL",
-    includeDashboard: false,
     sort: "startedAt",
     direction: "desc",
     page: 0,
@@ -30,7 +29,6 @@ const elements = {
     filterInput: document.querySelector("#filterInput"),
     stateFilter: document.querySelector("#stateFilter"),
     kindFilter: document.querySelector("#kindFilter"),
-    includeDashboardToggle: document.querySelector("#includeDashboardToggle"),
     sortSelect: document.querySelector("#sortSelect"),
     directionSelect: document.querySelector("#directionSelect"),
     pageSizeSelect: document.querySelector("#pageSizeSelect"),
@@ -97,10 +95,6 @@ elements.stateFilter.addEventListener("change", (event) => {
 });
 elements.kindFilter.addEventListener("change", (event) => {
     state.operationKind = event.target.value;
-    resetAndRefresh();
-});
-elements.includeDashboardToggle.addEventListener("change", (event) => {
-    state.includeDashboard = event.target.checked;
     resetAndRefresh();
 });
 elements.sortSelect.addEventListener("change", (event) => {
@@ -182,7 +176,6 @@ async function refresh() {
         query: state.query,
         state: state.operationState,
         kind: state.operationKind,
-        includeDashboard: String(state.includeDashboard),
         sort: state.sort,
         direction: state.direction
     });
@@ -702,7 +695,7 @@ function reconcileTaskBranches(operation) {
     const existingBranches = new Map();
 
     for (const branch of branches.querySelectorAll(".tree-branch")) {
-        const taskId = branch.querySelector(".task-leaf")?.dataset.taskId;
+        const taskId = branch.querySelector(":scope > .task-leaf")?.dataset.taskId;
         if (!expectedTaskIds.has(taskId)) {
             if (state.tooltipTaskId === taskId) {
                 hideTooltip();
@@ -713,23 +706,86 @@ function reconcileTaskBranches(operation) {
         }
     }
 
-    operation.tasks.forEach((task, index) => {
+    reconcileTaskLevel(
+            branches,
+            buildTaskForest(operation.tasks),
+            existingBranches,
+            maxDuration
+    );
+}
+
+function buildTaskForest(tasks) {
+    const nodes = new Map(
+            tasks.map((task) => [task.id, {task, children: []}])
+    );
+    const roots = [];
+
+    for (const node of nodes.values()) {
+        const parentId = node.task.parentTaskId;
+        const parent = parentId ? nodes.get(parentId) : null;
+        if (!parent || createsTaskCycle(node.task.id, parentId, nodes)) {
+            roots.push(node);
+        } else {
+            parent.children.push(node);
+        }
+    }
+
+    return roots;
+}
+
+function createsTaskCycle(taskId, parentId, nodes) {
+    const visited = new Set([taskId]);
+    let currentId = parentId;
+
+    while (currentId) {
+        if (visited.has(currentId)) {
+            return true;
+        }
+        visited.add(currentId);
+        currentId = nodes.get(currentId)?.task.parentTaskId;
+    }
+
+    return false;
+}
+
+function reconcileTaskLevel(container, nodes, existingBranches, maxDuration) {
+    const directTaskIds = new Set(nodes.map((node) => node.task.id));
+
+    nodes.forEach((node, index) => {
+        const task = node.task;
         let branch = existingBranches.get(task.id);
         if (!branch) {
             branch = createTaskBranch();
+            existingBranches.set(task.id, branch);
         }
 
-        const currentBranchAtIndex = branches.children[index];
+        const currentBranchAtIndex = container.children[index];
         if (currentBranchAtIndex !== branch) {
-            branches.insertBefore(branch, currentBranchAtIndex || null);
+            container.insertBefore(branch, currentBranchAtIndex || null);
         }
 
         updateTaskLeaf(
-                branch.querySelector(".task-leaf"),
+                branch.querySelector(":scope > .task-leaf"),
                 task,
                 maxDuration
         );
+
+        const children = branch.querySelector(":scope > .task-children");
+        reconcileTaskLevel(
+                children,
+                node.children,
+                existingBranches,
+                maxDuration
+        );
+        children.hidden = node.children.length === 0;
     });
+
+    for (const branch of Array.from(container.children)) {
+        const taskId = branch.querySelector(":scope > .task-leaf")?.dataset.taskId;
+        if (!directTaskIds.has(taskId)) {
+            branch.remove();
+        }
+    }
 }
 
 function createEmptyTaskState() {
@@ -778,6 +834,12 @@ function createTaskBranch() {
     );
     leaf.addEventListener("blur", hideTooltip);
     branch.appendChild(leaf);
+
+    const children = document.createElement("div");
+    children.className = "task-children";
+    children.hidden = true;
+    branch.appendChild(children);
+
     return branch;
 }
 

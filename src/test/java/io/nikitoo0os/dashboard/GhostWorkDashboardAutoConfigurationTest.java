@@ -198,7 +198,9 @@ class GhostWorkDashboardAutoConfigurationTest {
                             .andExpect(status().isOk())
                             .andExpect(content().string(org.hamcrest.Matchers.containsString("Live execution tree")))
                             .andExpect(content().string(org.hamcrest.Matchers.containsString("Operation kind")))
-                            .andExpect(content().string(org.hamcrest.Matchers.containsString("Show dashboard requests")));
+                            .andExpect(content().string(org.hamcrest.Matchers.not(
+                                    org.hamcrest.Matchers.containsString("Show dashboard requests")
+                            )));
                 });
     }
 
