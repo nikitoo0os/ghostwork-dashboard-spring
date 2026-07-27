@@ -34,7 +34,7 @@
       "startedAt": "2026-07-24T07:14:18Z",
       "finishedAt": null,
       "durationMillis": 384000,
-      "taskCount": 6,
+      "taskCount": 8,
       "runningTaskCount": 1,
       "completedTaskCount": 5,
       "failedTaskCount": 0,
@@ -107,9 +107,80 @@
           "finishedAt": "2026-07-24T07:15:42.561Z",
           "durationMillis": 68400,
           "queueMillis": 1,
+          "parentTaskId": null,
           "ghost": false,
           "stuck": false,
-          "timing": "CRITICAL"
+          "timing": "CRITICAL",
+          "executionMetadata": {
+            "executor": {
+              "beanName": "marketplaceTaskExecutor",
+              "implementationClass": "org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor",
+              "submissionSource": "SPRING_EXECUTOR"
+            },
+            "thread": {
+              "name": "marketplace-sync-4",
+              "id": 84,
+              "virtual": false
+            },
+            "source": {
+              "callSite": {
+                "className": "com.ramply.integration.ozon.OzonPriceSyncService",
+                "methodName": "loadPrices",
+                "fileName": "OzonPriceSyncService.java",
+                "lineNumber": 118
+              },
+              "callTrace": [
+                {
+                  "className": "com.ramply.integration.ozon.OzonPriceSyncService",
+                  "methodName": "loadPrices",
+                  "fileName": "OzonPriceSyncService.java",
+                  "lineNumber": 118
+                },
+                {
+                  "className": "com.ramply.integration.ozon.OzonGoodsImportService",
+                  "methodName": "synchronize",
+                  "fileName": "OzonGoodsImportService.java",
+                  "lineNumber": 76
+                },
+                {
+                  "className": "com.ramply.integration.jobs.MarketplaceSyncJob",
+                  "methodName": "runOzonImport",
+                  "fileName": "MarketplaceSyncJob.java",
+                  "lineNumber": 42
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "a5755555-5555-5555-5555-555555555555",
+          "name": "Fetch Ozon price batches [products=1864, batches=19]",
+          "operationId": "11111111-1111-1111-1111-111111111111",
+          "parentTaskId": "a5555555-5555-5555-5555-555555555555",
+          "state": "COMPLETED",
+          "createdAt": "2026-07-24T07:14:34.165Z",
+          "startedAt": "2026-07-24T07:14:34.166Z",
+          "finishedAt": "2026-07-24T07:15:18.366Z",
+          "durationMillis": 44200,
+          "queueMillis": 1,
+          "ghost": false,
+          "stuck": false,
+          "timing": "SLOW"
+        },
+        {
+          "id": "a5855555-5555-5555-5555-555555555555",
+          "name": "Map and validate Ozon prices [products=1864]",
+          "operationId": "11111111-1111-1111-1111-111111111111",
+          "parentTaskId": "a5555555-5555-5555-5555-555555555555",
+          "state": "COMPLETED",
+          "createdAt": "2026-07-24T07:15:18.370Z",
+          "startedAt": "2026-07-24T07:15:18.371Z",
+          "finishedAt": "2026-07-24T07:15:42.471Z",
+          "durationMillis": 24100,
+          "queueMillis": 1,
+          "ghost": false,
+          "stuck": false,
+          "timing": "SLOW"
         },
         {
           "id": "a6666666-6666-6666-6666-666666666666",

@@ -9,7 +9,7 @@
 GhostWork Dashboard Spring adds live operation and task diagnostics to Spring
 Boot applications using [GhostWork](https://github.com/nikitoo0os/ghostwork).
 
-![GhostWork live execution tree](docs/images/execution-tree.png)
+![GhostWork nested execution tree with task source metadata](docs/images/execution-tree.png)
 
 The dashboard provides:
 
