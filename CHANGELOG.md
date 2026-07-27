@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.1
 
 - Exposed task call-site, application trace, executor, and worker-thread
   metadata in the report API and task details tooltip.

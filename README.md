@@ -43,7 +43,7 @@ The dashboard provides:
 <dependency>
     <groupId>io.github.nikitoo0os</groupId>
     <artifactId>ghostwork-dashboard-spring</artifactId>
-    <version>0.9.0</version>
+    <version>0.9.1</version>
 </dependency>
 ```
 
@@ -73,7 +73,7 @@ Then open `http://localhost:8080/ghostwork/`.
 
 ## HTTP Request Operations
 
-Add `ghostwork-spring-webmvc:0.9.0` to turn each Spring MVC request into an
+Add `ghostwork-spring-webmvc:0.9.1` to turn each Spring MVC request into an
 operation automatically. No controller annotation or manual wrapper is
 required. The dashboard then shows the normalized route, response status,
 request identifiers, async lifecycle, child tasks, timeline, and tasks that
