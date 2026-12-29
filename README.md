@@ -206,3 +206,28 @@ task source diagnostics without removing existing operation report fields.
 ## License
 
 Apache License, Version 2.0.
+
+## Read-only bot report
+
+With the dashboard enabled, set `ghostwork.dashboard.bot-token` from a secret
+(e.g. `GHOSTWORK_DASHBOARD_BOTTOKEN`). Use a separate random token per service,
+such as 32 random bytes encoded in hex. Omit the property to disable the route.
+
+```http
+GET /ghostwork/api/bot/report?page=0&size=25&stuckThresholdSeconds=60
+Authorization: Bearer <token>
+```
+
+To use an existing service route, set `ghostwork.dashboard.bot-path` to an
+exact path such as `/api/ghostwork/bot/report`. This replaces the default path.
+
+Use HTTPS. The host app must route this exact path to the controller without
+requiring an interactive login. Existing dashboard routes retain their own
+access rules. Do not expose the entire dashboard to grant bot access.
+
+Missing or invalid credentials return 401. On success, read `generatedAt`,
+`page.totalPages` and `operations[].tasks[]`. Pages start at zero, newest
+operations first. Deduplicate by service and ID across polls. Sort by
+`durationMillis` in the bot. Task locations, when available, are under
+`source.callSite` and `source.callTrace`. Names and code locations may contain
+sensitive information. Review them before sharing access.

@@ -34,11 +34,31 @@ class GhostWorkDashboardAutoConfigurationTest {
                     ));
 
     @Test
+    void botReportRequiresItsOwnToken() {
+        String token = "a".repeat(32);
+        contextRunner.withUserConfiguration(GhostWorkTestConfiguration.class)
+                .withPropertyValues("ghostwork.dashboard.enabled=true", "ghostwork.dashboard.bot-token=" + token)
+                .run(context -> {
+                    MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+                    String url = "/ghostwork/api/bot/report";
+                    mvc.perform(get(url)).andExpect(status().isUnauthorized());
+                    mvc.perform(get(url).header("Authorization", "Bearer wrong"))
+                            .andExpect(status().isUnauthorized());
+                    mvc.perform(get(url).header("Authorization", "Bearer " + token))
+                            .andExpect(status().isOk())
+                            .andExpect(jsonPath("$.operations").isArray())
+                            .andExpect(jsonPath("$.page.totalPages").exists())
+                            .andExpect(jsonPath("$.tasks").doesNotExist());
+                });
+    }
+
+    @Test
     void shouldEnableAutoConfigurationWhenGhostWorkBeanExistsAndPropertyIsEnabled() {
         contextRunner
                 .withUserConfiguration(GhostWorkTestConfiguration.class)
                 .withPropertyValues("ghostwork.dashboard.enabled=true")
                 .run(context -> assertThat(context)
+                        .doesNotHaveBean(GhostWorkBotController.class)
                         .hasSingleBean(GhostWorkDashboardController.class)
                         .hasSingleBean(GhostWorkLiveEventStream.class)
                         .hasSingleBean(GhostWorkObservabilityController.class));

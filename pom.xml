@@ -6,7 +6,7 @@
 
     <groupId>io.github.nikitoo0os</groupId>
     <artifactId>ghostwork-dashboard-spring</artifactId>
-    <version>0.9.1</version>
+    <version>0.9.2-SNAPSHOT</version>
     <name>GhostWork Dashboard Spring</name>
     <description>A Spring Boot dashboard for visualizing GhostWork operations, tasks, ghost tasks, and stuck tasks.</description>
     <url>https://github.com/nikitoo0os/ghostwork-dashboard-spring</url>

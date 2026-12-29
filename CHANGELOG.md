@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.2-SNAPSHOT
+
+- Added an opt-in, bearer-authenticated bot report with a configurable path,
+  pagination, operation timings, task status and call sites.
+
 ## 0.9.1
 
 - Exposed task call-site, application trace, executor, and worker-thread

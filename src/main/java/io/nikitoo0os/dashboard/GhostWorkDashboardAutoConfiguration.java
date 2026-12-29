@@ -25,6 +25,16 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class GhostWorkDashboardAutoConfiguration implements WebMvcConfigurer {
 
     @Bean
+    @ConditionalOnProperty(name = "ghostwork.dashboard.bot-token")
+    @ConditionalOnMissingBean
+    GhostWorkBotController ghostWorkBotController(
+            GhostWorkDashboardController dashboard,
+            @org.springframework.beans.factory.annotation.Value("${ghostwork.dashboard.bot-token}") String token
+    ) {
+        return new GhostWorkBotController(dashboard, token);
+    }
+
+    @Bean
     @ConditionalOnMissingBean
     public GhostWorkDashboardController ghostWorkDashboardController(
             GhostWork ghostWork,
